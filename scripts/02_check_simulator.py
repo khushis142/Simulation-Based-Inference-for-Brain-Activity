@@ -45,9 +45,11 @@ if __name__ == "__main__":
     fc_up, scalars, ok_feat = compute_fmri_features(bold, C, fm["tr_s"], (fm["band_low_hz"], fm["band_high_hz"]))
 
     print(f"\nBOLD shape {bold.shape} (simulations x regions x time points)")
-    f, pxx = welch(bold[0] - bold[0].mean(axis=-1, keepdims=True), fs=1 / fm["tr_s"], nperseg=64, axis=-1)
-    slow = pxx[:, f <= 0.1].sum(-1) / pxx.sum(-1)
-    print(f"Fraction of BOLD power below 0.1 Hz (should be high, > 0.8): {slow.mean():.2f}")
+    f, pxx = welch(bold - bold.mean(axis=-1, keepdims=True), fs=1 / fm["tr_s"], nperseg=64, axis=-1)
+    slow = pxx[..., f <= 0.1].sum(-1) / pxx.sum(-1)
+    slow_by_sim = slow.mean(axis=1)
+    print(f"Fraction of BOLD power below 0.1 Hz (mean across simulations; should be high, > 0.8): "
+          f"{slow_by_sim.mean():.2f} (range {slow_by_sim.min():.2f}-{slow_by_sim.max():.2f})")
     print(f"Valid simulations: {int((ok_neural & ok_feat).sum())} of {len(theta)}")
     print("\n  G      mean E   " + "  ".join(f"{n:>18s}" for n in SCALAR_NAMES))
     for i in np.argsort(g_values):

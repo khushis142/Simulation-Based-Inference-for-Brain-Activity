@@ -53,7 +53,7 @@ nre:
   head_hidden: 128
   lr: 0.001
   weight_decay: 0.0001
-  batch_size: 128       # small data (1600 training sims): smaller batch than the 512 planned for 20k sims
+  batch_size: 256 # after hyperparameter tuning       # small data (1600 training sims): smaller batch than the 512 planned for 20k sims
   max_epochs: 200
   patience: 15
 
@@ -82,6 +82,6 @@ baseline:
 
 # ---- Toy example (script 01) ----
 toy:
-  n_sims: 20000
+  n_sims: 70000
   noise_std: 0.5
   training: {lr: 0.001, weight_decay: 0.0001, batch_size: 512, max_epochs: 100, patience: 10}
