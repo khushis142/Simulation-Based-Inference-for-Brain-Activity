@@ -1,0 +1,18 @@
+name: sbi-brain
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - scikit-learn
+  - pyyaml
+  - h5py
+  - joblib
+  - tqdm
+  - pip:
+      # torch and sbi are installed with the commands in README.md (CPU version of torch)
+      - ipykernel

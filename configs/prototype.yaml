@@ -1,0 +1,87 @@
+# All settings for the milestone-2 prototype (G only, fMRI only).
+# Change numbers here, not inside the code.
+
+seed: 42
+
+paths:
+  dataset: data/wc_fmri_prototype.h5
+  results: results/prototype
+
+# ---- Brain network (structural connectome C) ----
+connectome:
+  path: null            # null = use a SYNTHETIC placeholder. Later: path to a .npy matrix (e.g. from VBI/TVB)
+  n_regions: 68         # used only for the synthetic placeholder
+  synthetic_seed: 0
+
+# ---- Wilson-Cowan simulator ----
+simulator:
+  dt_ms: 2.0            # Euler-Maruyama step in milliseconds
+  save_dt_s: 0.1        # E(t) is averaged over this many seconds before the Balloon model (must be a multiple of dt_ms)
+  fixed_P: 1.25         # external drive, FIXED in the prototype
+  fixed_sigma: 0.5      # noise strength, FIXED in the prototype
+  constants: {}         # override Wilson-Cowan constants here (see src/simulator/wilson_cowan.py)
+
+# ---- Prior (uniform) over the parameter we infer ----
+prior:
+  G_low: 0.0
+  G_high: 1.0
+
+# ---- fMRI observation model ----
+fmri:
+  tr_s: 1.4             # sampling time of the fMRI (VERIFY for LEMON)
+  n_tr: 300             # number of fMRI time points kept per simulation (LEMON has about 600)
+  discard_s: 30.0       # first seconds thrown away (neural + blood-flow warm-up)
+  band_low_hz: 0.01
+  band_high_hz: 0.1
+  balloon: {}           # override Balloon-Windkessel constants here
+
+# ---- Dataset ----
+dataset:
+  n_sims: 2000          # prototype size. Main experiments later: 20000
+  sim_batch_size: 50    # how many simulations run at the same time
+  split: [0.8, 0.1, 0.1]
+
+# ---- Features ----
+features:
+  n_pca: 50             # FC (upper triangle) is reduced to this many numbers
+
+# ---- Neural ratio estimator ----
+nre:
+  emb_dim: 64
+  theta_hidden: 64
+  x_hidden: 128
+  head_hidden: 128
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 128       # small data (1600 training sims): smaller batch than the 512 planned for 20k sims
+  max_epochs: 200
+  patience: 15
+
+# ---- Inference and evaluation ----
+inference:
+  n_grid: 400           # grid points over the scaled parameter range [0, 1]
+  n_posterior_samples: 2000
+
+# ---- Hyperparameter sample (script 05) ----
+hparam_search:
+  n_trials: 8
+  space:
+    lr: [0.003, 0.001, 0.0003]
+    weight_decay: [0.0, 0.0001, 0.001]
+    batch_size: [64, 128, 256]
+    x_hidden: [64, 128, 256]
+    head_hidden: [64, 128, 256]
+
+# ---- Baseline: sbi NPE ----
+baseline:
+  density_estimator: maf
+  training_batch_size: 128
+  learning_rate: 0.0005
+  stop_after_epochs: 20
+  max_num_epochs: 300
+
+# ---- Toy example (script 01) ----
+toy:
+  n_sims: 20000
+  noise_std: 0.5
+  training: {lr: 0.001, weight_decay: 0.0001, batch_size: 512, max_epochs: 100, patience: 10}
