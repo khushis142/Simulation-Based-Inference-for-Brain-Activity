@@ -134,3 +134,135 @@ def plot_toy_check(theta_grid, learned, exact, x_obs, post_learned, post_exact, 
     ax[1].set(xlabel="theta", ylabel="density", title=f"Posterior for x = {x_obs}")
     ax[1].legend()
     _save(fig, path)
+
+
+"""
+plot_eeg_check(eeg_low, eeg_high, g_low, g_high, fs_hz, g_all, band_mean, band_names, path): sanity figure for EEG.
+Left: 3 s of EEG channel 0 for the lowest and highest G. Middle: their power spectra (Welch, log scale, 1-40 Hz).
+Right: channel-averaged log relative band power against the swept parameter (bands that move with it are informative).
+"""
+def plot_eeg_check(eeg_low, eeg_high, g_low, g_high, fs_hz, g_all, band_mean, band_names, path, param_name="G"):
+    from scipy.signal import welch
+    n = int(3 * fs_hz)
+    t = np.arange(n) / fs_hz
+    fig, ax = plt.subplots(1, 3, figsize=(14, 3.8))
+    ax[0].plot(t, eeg_low[:n], lw=0.7, label=f"{param_name}={g_low:.2f}")
+    ax[0].plot(t, eeg_high[:n], lw=0.7, label=f"{param_name}={g_high:.2f}")
+    ax[0].set(xlabel="seconds", title="EEG, channel 0 (arbitrary units)")
+    ax[0].legend()
+    for sig, g in ((eeg_low, g_low), (eeg_high, g_high)):
+        f, p = welch(sig, fs=fs_hz, nperseg=int(2 * fs_hz))
+        sel = (f >= 1) & (f <= 40)
+        ax[1].semilogy(f[sel], p[sel], label=f"{param_name}={g:.2f}")
+    ax[1].set(xlabel="Hz", title="EEG power spectrum, channel 0")
+    ax[1].legend()
+    for k, b in enumerate(band_names):
+        ax[2].plot(g_all, band_mean[:, k], "o", ms=4, label=b)
+    ax[2].set(xlabel=param_name, ylabel="log relative power", title=f"EEG band power against {param_name}")
+    ax[2].legend(fontsize=7)
+    _save(fig, path)
+
+
+
+"""
+plot_prior_predictive_multi(theta, names, feats, feat_names, valid, path, max_points): prior predictive check for several
+parameters. Grid of scatter plots: row = feature, column = parameter (only valid simulations, at most max_points dots).
+A feature that changes along a parameter carries information about it; flat clouds carry none.
+"""
+def plot_prior_predictive_multi(theta, names, feats, feat_names, valid, path, max_points=3000):
+    idx = np.flatnonzero(valid)[:max_points]
+    nr, nc = len(feat_names), len(names)
+    fig, ax = plt.subplots(nr, nc, figsize=(3.2 * nc, 2.2 * nr), squeeze=False)
+    for i, fn in enumerate(feat_names):
+        for j, pn in enumerate(names):
+            ax[i, j].scatter(theta[idx, j], feats[idx, i], s=2, alpha=0.3)
+            if i == nr - 1:
+                ax[i, j].set_xlabel(pn)
+            if j == 0:
+                ax[i, j].set_ylabel(fn, fontsize=8)
+    fig.suptitle("Prior predictive check: features against each parameter")
+    _save(fig, path)
+
+
+"""
+plot_recovery_multi(theta_true, ex, names, path, title): one panel per parameter: posterior mean (+- 1 std) against the
+true value for all test simulations. Points on the diagonal = good recovery; long error bars = the data say little.
+ex is the extras dict of summarize_multi ({name: {"mean", "std", ...}}).
+"""
+def plot_recovery_multi(theta_true, ex, names, path, title="Recovery"):
+    k = len(names)
+    fig, ax = plt.subplots(1, k, figsize=(4.2 * k, 4.0), squeeze=False)
+    for j, n in enumerate(names):
+        t, m, s = theta_true[:, j], ex[n]["mean"], ex[n]["std"]
+        ax[0, j].errorbar(t, m, yerr=s, fmt="o", ms=2.5, alpha=0.4, elinewidth=0.5)
+        lim = [min(t.min(), m.min()), max(t.max(), m.max())]
+        ax[0, j].plot(lim, lim, "k--", lw=1)
+        ax[0, j].set(xlabel=f"true {n}", ylabel=f"posterior mean of {n}", title=f"{title}: {n}")
+    _save(fig, path)
+
+
+"""
+plot_calibration_multi(ex, names, path, title): top row: rank histogram of each parameter (flat = calibrated);
+bottom row: coverage curve of each parameter (on the diagonal = calibrated; below = overconfident, above = underconfident).
+"""
+def plot_calibration_multi(ex, names, path, title="Calibration"):
+    k = len(names)
+    fig, ax = plt.subplots(2, k, figsize=(4.0 * k, 6.6), squeeze=False)
+    for j, n in enumerate(names):
+        pit = ex[n]["pit"]
+        ax[0, j].hist(pit, bins=10, range=(0, 1), edgecolor="k")
+        ax[0, j].axhline(len(pit) / 10, color="r", ls="--")
+        ax[0, j].set(xlabel=f"rank of true {n}", ylabel="count", title=f"{title}: {n}")
+        ax[1, j].plot(ex[n]["cov_levels"], ex[n]["cov_values"], "o-", ms=3)
+        ax[1, j].plot([0, 1], [0, 1], "k--")
+        ax[1, j].set(xlabel="credible level", ylabel="observed coverage")
+    _save(fig, path)
+
+
+"""
+plot_example_marginals(axes, marginals, theta_true, names, path, n_examples): rows = test simulations, columns = parameters;
+each panel is the 1D marginal posterior density with the true value as a red dashed line.
+"""
+def plot_example_marginals(axes, marginals, theta_true, names, path, n_examples=4):
+    k = len(names)
+    r = min(n_examples, theta_true.shape[0])
+    fig, ax = plt.subplots(r, k, figsize=(3.3 * k, 2.2 * r), squeeze=False)
+    for i in range(r):
+        for j, n in enumerate(names):
+            a = axes[j]
+            ax[i, j].plot(a, marginals[j][i] / (a[1] - a[0]))
+            ax[i, j].axvline(theta_true[i, j], color="r", ls="--")
+            ax[i, j].set_xlim(a[0], a[-1])
+            if i == r - 1:
+                ax[i, j].set_xlabel(n)
+    ax[0, 0].set_title("posterior (blue) and true value (red)", fontsize=9, loc="left")
+    _save(fig, path)
+
+
+"""
+plot_corner(samples, truth, names, lows, highs, path, title): corner plot of the posterior of ONE observation.
+Diagonal: histogram of each parameter; below the diagonal: 2D histogram of each pair. Red = true values.
+A tilted 2D cloud means the two parameters trade off against each other (only their combination is identified).
+"""
+def plot_corner(samples, truth, names, lows, highs, path, title="Posterior"):
+    k = len(names)
+    fig, ax = plt.subplots(k, k, figsize=(2.6 * k, 2.6 * k), squeeze=False)
+    for i in range(k):
+        for j in range(k):
+            a = ax[i, j]
+            if j > i:
+                a.axis("off")
+                continue
+            if i == j:
+                a.hist(samples[:, j], bins=40, range=(lows[j], highs[j]), color="C0")
+                a.axvline(truth[j], color="r", ls="--")
+                a.set_yticks([])
+            else:
+                a.hist2d(samples[:, j], samples[:, i], bins=40, range=[[lows[j], highs[j]], [lows[i], highs[i]]], cmap="Blues")
+                a.plot(truth[j], truth[i], "r+", ms=12, mew=2)
+            if i == k - 1:
+                a.set_xlabel(names[j])
+            if j == 0 and i > 0:
+                a.set_ylabel(names[i])
+    fig.suptitle(title)
+    _save(fig, path)
