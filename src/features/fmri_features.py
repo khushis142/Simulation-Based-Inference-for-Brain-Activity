@@ -6,37 +6,29 @@ The SAME function must later be used for real LEMON data (roadmap Step 13), so e
 import numpy as np
 from scipy.signal import butter, sosfiltfilt, welch
 
-"""
-SCALAR_NAMES: names of the 4 scalar features, in the order they are stored.
-"""
+# SCALAR_NAMES: names of the 4 scalar features, in the order they are stored.
 SCALAR_NAMES = ["mean_fc", "std_fc", "corr_fc_sc", "log_lowhigh_power"]
 
 
-"""
-zscore(x, eps): subtracts the mean and divides by the standard deviation along the last axis (time), per region.
-"""
 def zscore(x, eps=1e-8):
+    """zscore(x, eps): subtracts the mean and divides by the standard deviation along the last axis (time), per region."""
     return (x - x.mean(axis=-1, keepdims=True)) / (x.std(axis=-1, keepdims=True) + eps)
 
 
-"""
-bandpass(x, tr_s, low_hz, high_hz, order): zero-phase Butterworth band-pass filter along the last axis.
-"""
 def bandpass(x, tr_s, low_hz=0.01, high_hz=0.1, order=2):
+    """bandpass(x, tr_s, low_hz, high_hz, order): zero-phase Butterworth band-pass filter along the last axis."""
     sos = butter(order, [low_hz, high_hz], btype="band", fs=1.0 / tr_s, output="sos")
     return sosfiltfilt(sos, x, axis=-1)
 
 
-"""
-compute_fmri_features(bold, C, tr_s, band): computes features for n recordings at once.
-Input  bold: array [n, N, T] (regions x time, raw BOLD). C: connectome [N, N]. tr_s: sampling time in seconds.
-Output fc_up    [n, N*(N-1)/2]  functional connectivity (correlation of every region pair), upper triangle,
-                                computed from band-passed (0.01-0.1 Hz) and z-scored BOLD.
-       scalars  [n, 4]          mean FC; std of FC; correlation between FC and structural connectome C (upper triangles);
-                                log of (power 0.01-0.04 Hz) / (power 0.04-0.1 Hz), averaged over regions (from z-scored raw BOLD).
-       ok       [n] bool        False if the recording has NaN/inf or a flat region (those rows are zero-filled).
-"""
 def compute_fmri_features(bold, C, tr_s, band=(0.01, 0.1)):
+    """compute_fmri_features(bold, C, tr_s, band): computes features for n recordings at once.
+    Input  bold: array [n, N, T] (regions x time, raw BOLD). C: connectome [N, N]. tr_s: sampling time in seconds.
+    Output fc_up    [n, N*(N-1)/2]  functional connectivity (correlation of every region pair), upper triangle,
+    computed from band-passed (0.01-0.1 Hz) and z-scored BOLD.
+    scalars  [n, 4]          mean FC; std of FC; correlation between FC and structural connectome C (upper triangles);
+    log of (power 0.01-0.04 Hz) / (power 0.04-0.1 Hz), averaged over regions (from z-scored raw BOLD).
+           ok       [n] bool        False if the recording has NaN/inf or a flat region (those rows are zero-filled)."""
     bold = np.asarray(bold, dtype=np.float64)
     n, N, T = bold.shape
     ok = np.isfinite(bold).all(axis=(1, 2)) & (bold.std(axis=-1).min(axis=-1) > 1e-12)
