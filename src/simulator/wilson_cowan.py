@@ -25,11 +25,14 @@ simulate_wc(theta, C, n_steps, dt, save_every, ...): runs the simulator for B pa
 Input  theta: array [B, 3] with columns (G, P, sigma).  C: array [N, N] connectome.
        n_steps: number of Euler steps.  dt: step in ms.  save_every: average E over this many steps before saving.
 Output E: float32 tensor [B, N, T] with T = n_steps // save_every, the excitatory activity (averaged blocks).
+Optional FAST window for EEG (fast_every > 0): from step fast_start on, for fast_steps steps, E is ALSO saved as averages
+over fast_every steps (e.g. 2 steps of 2 ms = 4 ms = 250 Hz). Then the output is a tuple (E, E_fast) with
+E_fast [B, N, fast_steps // fast_every]. fMRI (slow E) and EEG (fast E) therefore come from the SAME simulated brain.
 Details: noise is drawn in chunks for speed; initial E and I are small random numbers; the generator seed makes it repeatable.
 """
 @torch.no_grad()
 def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="cpu",
-                init_scale=0.1, noise_chunk=500):
+                init_scale=0.1, noise_chunk=500, fast_every=0, fast_start=0, fast_steps=0):
     c = {**WC_DEFAULTS, **(consts or {})}
     device = torch.device(device)
     theta = torch.as_tensor(np.asarray(theta), dtype=torch.float32, device=device)
@@ -48,6 +51,11 @@ def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="
 
     acc = torch.zeros(B, N, device=device)
     saved = []
+    fast = fast_every > 0
+    if fast:
+        assert fast_start + fast_steps <= n_steps, "EEG window must lie inside the simulation"
+        acc_f = torch.zeros(B, N, device=device)
+        saved_f = []
     noise = None
     for t in range(n_steps):
         if t % noise_chunk == 0:
@@ -63,7 +71,15 @@ def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="
         if (t + 1) % save_every == 0:
             saved.append(acc / save_every)
             acc = torch.zeros(B, N, device=device)
-    return torch.stack(saved, dim=-1).cpu()
+        if fast and fast_start <= t < fast_start + fast_steps:
+            acc_f += E
+            if (t - fast_start + 1) % fast_every == 0:
+                saved_f.append(acc_f / fast_every)
+                acc_f = torch.zeros(B, N, device=device)
+    E_slow = torch.stack(saved, dim=-1).cpu()
+    if fast:
+        return E_slow, torch.stack(saved_f, dim=-1).cpu()
+    return E_slow
 
 
 """
