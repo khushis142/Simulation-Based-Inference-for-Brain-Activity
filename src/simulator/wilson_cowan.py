@@ -25,11 +25,19 @@ simulate_wc(theta, C, n_steps, dt, save_every, ...): runs the simulator for B pa
 Input  theta: array [B, 3] with columns (G, P, sigma).  C: array [N, N] connectome.
        n_steps: number of Euler steps.  dt: step in ms.  save_every: average E over this many steps before saving.
 Output E: float32 tensor [B, N, T] with T = n_steps // save_every, the excitatory activity (averaged blocks).
+Optional recording: record_every, record_start_step, and record_n capture point samples of E during one window,
+while the ordinary averaged output is still collected. When record_every is set, returns (E, E_recording).
 Details: noise is drawn in chunks for speed; initial E and I are small random numbers; the generator seed makes it repeatable.
 """
 @torch.no_grad()
 def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="cpu",
-                init_scale=0.1, noise_chunk=500):
+                init_scale=0.1, noise_chunk=500, record_every=None, record_start_step=0, record_n=None):
+    if save_every < 1:
+        raise ValueError("save_every must be a positive number of steps")
+    if record_every is not None and record_every < 1:
+        raise ValueError("record_every must be a positive number of steps")
+    if record_start_step < 0 or (record_n is not None and record_n < 1):
+        raise ValueError("record_start_step must be non-negative and record_n must be positive")
     c = {**WC_DEFAULTS, **(consts or {})}
     device = torch.device(device)
     theta = torch.as_tensor(np.asarray(theta), dtype=torch.float32, device=device)
@@ -48,6 +56,7 @@ def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="
 
     acc = torch.zeros(B, N, device=device)
     saved = []
+    recorded = []
     noise = None
     for t in range(n_steps):
         if t % noise_chunk == 0:
@@ -63,7 +72,17 @@ def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="
         if (t + 1) % save_every == 0:
             saved.append(acc / save_every)
             acc = torch.zeros(B, N, device=device)
-    return torch.stack(saved, dim=-1).cpu()
+        step = t + 1
+        if record_every is not None and step >= record_start_step and (step - record_start_step) % record_every == 0:
+            if record_n is None or len(recorded) < record_n:
+                recorded.append(E)
+
+    output = torch.stack(saved, dim=-1).cpu()
+    if record_every is None:
+        return output
+    if record_n is not None and len(recorded) != record_n:
+        raise ValueError(f"recorded {len(recorded)} EEG samples, expected {record_n}")
+    return output, torch.stack(recorded, dim=-1).cpu()
 
 
 """
