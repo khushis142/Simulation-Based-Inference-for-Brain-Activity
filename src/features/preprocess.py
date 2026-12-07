@@ -10,13 +10,14 @@ from sklearn.preprocessing import StandardScaler
 
 """
 load_dataset(h5_path): reads the HDF5 file made by scripts/03_make_dataset.py and returns a dict of NumPy arrays:
-theta [n,3] (G, P, sigma), fc_up [n,pairs], scalars [n,4], valid [n] (bool). Only the first n_done rows are returned.
+theta [n,3] (G, P, sigma), fc_up [n,pairs], scalars [n,4], valid [n] (bool) and, if the file has EEG, eeg_bp [n, 310].
+Only the first n_done rows are returned.
 """
 def load_dataset(h5_path):
     import h5py
     with h5py.File(h5_path, "r") as f:
         n_done = int(f.attrs["n_done"])
-        return {k: f[k][:n_done] for k in ("theta", "fc_up", "scalars", "valid")}
+        return {k: f[k][:n_done] for k in ("theta", "fc_up", "scalars", "valid", "eeg_bp", "eeg_fc") if k in f}
 
 
 """
@@ -45,25 +46,51 @@ def unscale_theta(u, low, high):
 
 
 """
-FeaturePreprocessor: turns raw features into the final network input.
-fit(fc_up, scalars): learns PCA (n_pca components) on the FC rows and a StandardScaler on [PCA scores + scalars].
-transform(fc_up, scalars): applies them. Fit on TRAINING data only (no information leaks from val/test).
+FeaturePreprocessor: turns raw features into the final network input, one array per data type (modality).
+  modalities: list such as ["fmri"], ["eeg"] or ["fmri", "eeg"]; the output list has the same order.
+  fMRI: PCA (n_pca components) on the FC rows, then a StandardScaler on [PCA scores + 4 scalars]  -> n_pca + 4 numbers.
+  EEG : a StandardScaler on the 310 log relative band powers                                       -> 310 numbers,
+        plus (if eeg_fc_pca > 0 and "eeg_fc" is given) PCA of the EEG channel correlations           -> + eeg_fc_pca numbers.
+fit(feats): feats is a dict with the raw arrays ("fc_up", "scalars", "eeg_bp"). Fit on TRAINING data only.
+transform(feats): returns a list of float32 arrays [n, f_k], one per modality.
 save(path) / load(path): store or restore it with joblib (needed later for real data, roadmap Step 13).
 """
 class FeaturePreprocessor:
-    def __init__(self, n_pca=50):
+    def __init__(self, n_pca=50, modalities=("fmri",), eeg_fc_pca=0):
         self.n_pca = n_pca
+        self.eeg_fc_pca = eeg_fc_pca
+        self.eeg_pca = None
+        self.modalities = list(modalities)
         self.pca = None
         self.scaler = None
+        self.eeg_scaler = None
 
-    def fit(self, fc_up, scalars):
-        self.pca = PCA(n_components=self.n_pca, random_state=0).fit(fc_up)
-        self.scaler = StandardScaler().fit(np.hstack([self.pca.transform(fc_up), scalars]))
+    def fit(self, feats):
+        if "fmri" in self.modalities:
+            self.pca = PCA(n_components=self.n_pca, random_state=0).fit(feats["fc_up"])
+            self.scaler = StandardScaler().fit(np.hstack([self.pca.transform(feats["fc_up"]), feats["scalars"]]))
+        if "eeg" in self.modalities:
+            if self.eeg_fc_pca and "eeg_fc" in feats:
+                self.eeg_pca = PCA(n_components=self.eeg_fc_pca, random_state=0).fit(feats["eeg_fc"])
+            self.eeg_scaler = StandardScaler().fit(self._eeg_raw(feats))
         return self
 
-    def transform(self, fc_up, scalars):
-        z = np.hstack([self.pca.transform(fc_up), scalars])
-        return self.scaler.transform(z).astype(np.float32)
+    def _eeg_raw(self, feats):
+        if self.eeg_pca is None:
+            return feats["eeg_bp"]
+        return np.hstack([feats["eeg_bp"], self.eeg_pca.transform(feats["eeg_fc"])])
+
+    def transform(self, feats):
+        out = []
+        for m in self.modalities:
+            if m == "fmri":
+                z = np.hstack([self.pca.transform(feats["fc_up"]), feats["scalars"]])
+                out.append(self.scaler.transform(z).astype(np.float32))
+            elif m == "eeg":
+                out.append(self.eeg_scaler.transform(self._eeg_raw(feats)).astype(np.float32))
+            else:
+                raise ValueError(f"unknown modality {m!r} (use 'fmri' or 'eeg')")
+        return out
 
     def save(self, path):
         joblib.dump(self, path)
