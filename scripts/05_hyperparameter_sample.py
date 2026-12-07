@@ -1,7 +1,8 @@
 """
 SCRIPT 05 - a small random sample of hyperparameters (milestone-2 requirement). Run:  python scripts/05_hyperparameter_sample.py
 Trains n_trials networks with random settings from hparam_search.space in the config, and scores each one on the
-VALIDATION set only (the test set is never used for choosing). Writes results/prototype/hparam_sample.csv.
+VALIDATION set only (the test set is never used for choosing): validation loss on all validation simulations, posterior
+numbers on the first 500 (averaged over the inferred parameters). Writes <results>/hparam_sample.csv.
 Copy the best setting into the nre: section of configs/prototype.yaml, then run script 04 again.
 """
 import sys, os, json, pathlib, time
@@ -50,12 +51,14 @@ if __name__ == "__main__":
         model, history = fit_nre(cfg, data, hp, device, cfg["seed"], verbose=False)
         model.cpu()
         pairs = evaluate_pairs(model, th_va, xs_va)
-        post, _ = posterior_for_split(model, data, "val", cfg, "cpu", cfg["seed"])
+        post, _ = posterior_for_split(model, data, "val", cfg, "cpu", cfg["seed"], max_n=500)   # 500 validation recordings
+        a = post["mean"]   # averages over the inferred parameters (scale-free numbers)
         row = {"trial": i, **ov, "epochs": len(history), "val_loss": pairs["loss"], "val_balancing": pairs["balancing"],
-               "val_rmse": post["rmse"], "val_contraction": post["contraction"],
-               "val_cov50": post["coverage_50"], "val_cov90": post["coverage_90"], "seconds": round(time.time() - t0, 1)}
+               "val_nrmse": a["nrmse"], "val_contraction": a["contraction"],
+               "val_cov50": a["coverage_50"], "val_cov90": a["coverage_90"], "val_crpss": a["crpss"],
+               "seconds": round(time.time() - t0, 1)}
         rows.append(row)
-        print(f"trial {i}/{len(trials)} {ov} -> val loss {row['val_loss']:.4f}, val RMSE {row['val_rmse']:.4f}")
+        print(f"trial {i}/{len(trials)} {ov} -> val loss {row['val_loss']:.4f}, mean RMSE/prior std {row['val_nrmse']:.3f}")
 
     df = pd.DataFrame(rows).sort_values("val_loss").reset_index(drop=True)
     df.to_csv(out / "hparam_sample.csv", index=False)
