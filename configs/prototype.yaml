@@ -1,11 +1,12 @@
-# All settings for the milestone-2 prototype (G only, fMRI only).
+# All settings for the milestone-2 prototype: whole-brain Wilson-Cowan, EEG only (fMRI is switched off until milestone 3),
+# parameters (G, P, sigma) inferred together.
 # Change numbers here, not inside the code.
 
 seed: 42
 
 paths:
-  dataset: data/wc_fmri_prototype.h5
-  results: results/prototype
+  dataset: data/wc_eeg_3param.h5
+  results: results/milestone2
 
 # ---- Brain network (structural connectome C) ----
 connectome:
@@ -17,17 +18,22 @@ connectome:
 simulator:
   dt_ms: 2.0            # Euler-Maruyama step in milliseconds
   save_dt_s: 0.1        # E(t) is averaged over this many seconds before the Balloon model (must be a multiple of dt_ms)
-  fixed_P: 1.25         # external drive, FIXED in the prototype
-  fixed_sigma: 0.5      # noise strength, FIXED in the prototype
+  fixed_P: 1.25         # external drive, used only if P is NOT in prior.infer
+  fixed_sigma: 0.5      # noise strength, used only if sigma is NOT in prior.infer
   constants: {}         # override Wilson-Cowan constants here (see src/simulator/wilson_cowan.py)
 
-# ---- Prior (uniform) over the parameter we infer ----
+# ---- Priors (uniform) over the parameters we infer ----
+# Ranges from a prior predictive check (7.12.2026, 400 random draws, EEG only): 0% silent or saturated brains.
+# P below 0.5 with small sigma -> brain silent; P near 3 with large G -> saturated (E about 1).
 prior:
-  G_low: 0.0
-  G_high: 1.0
+  infer: [G, P, sigma]  # [G] = the one-parameter prototype
+  G: [0.0, 1.0]         # global coupling
+  P: [0.5, 2.0]         # external drive
+  sigma: [0.2, 0.8]     # noise strength
 
 # ---- fMRI observation model ----
 fmri:
+  enabled: false        # milestone 2: EEG only. true = also simulate fMRI (minutes of brain time, about 18x slower)
   tr_s: 1.4             # sampling time of the fMRI (VERIFY for LEMON)
   n_tr: 300             # number of fMRI time points kept per simulation (LEMON has about 600)
   discard_s: 30.0       # first seconds thrown away (neural + blood-flow warm-up)
@@ -35,31 +41,46 @@ fmri:
   band_high_hz: 0.1
   balloon: {}           # override Balloon-Windkessel constants here
 
+# ---- EEG observation model ----
+eeg:
+  enabled: true
+  fs_hz: 250            # EEG sampling rate (must give a whole number of Euler steps: 250 Hz = every 2 steps of 2 ms)
+  discard_s: 5.0        # warm-up thrown away before the EEG window (used when fMRI is off; with fMRI on, fmri.discard_s is used)
+  window_s: 20.0        # length of the EEG segment (with fMRI on: from the same simulated brain as the fMRI)
+  n_channels: 62        # LEMON EEG has 62 channels
+  leadfield_path: null  # null = use a SYNTHETIC placeholder. Later: .npy [62 x regions] from MNE-Python (roadmap Step 3)
+  leadfield_seed: 0
+  sensor_noise_rel: 0.1 # sensor noise std as a fraction of the channel's signal std
+  fc: false             # also store EEG channel-to-channel correlation (tested 7.12: did NOT help G; volume conduction dominates)
+
 # ---- Dataset ----
 dataset:
-  n_sims: 2000          # prototype size. Main experiments later: 20000
-  sim_batch_size: 50    # how many simulations run at the same time
+  n_sims: 20000         # EEG-only simulations are cheap (about 0.07 s each on 16 CPU threads, about 25 min in total)
+  sim_batch_size: 200   # how many simulations run at the same time (200 is about 2x faster per simulation than 50 on a CPU)
   split: [0.8, 0.1, 0.1]
 
 # ---- Features ----
 features:
   n_pca: 50             # FC (upper triangle) is reduced to this many numbers
+  eeg_fc_pca: 0         # > 0: add this many PCA numbers of the EEG channel correlation (needs eeg.fc: true in the dataset)
+  modalities: [eeg]     # which data the NRE / NPE / ABC see: [eeg] now; [fmri] / [fmri, eeg] need fmri.enabled. Scripts accept --modalities
 
 # ---- Neural ratio estimator ----
-nre:
+nre:                    # x_hidden, head_hidden, lr, weight_decay, batch_size = best validation loss of script 05 (7.12, 20k EEG, 3 params)
   emb_dim: 64
   theta_hidden: 64
-  x_hidden: 128
-  head_hidden: 128
-  lr: 0.001
-  weight_decay: 0.0001
-  batch_size: 256 # after hyperparameter tuning       # small data (1600 training sims): smaller batch than the 512 planned for 20k sims
+  x_hidden: 64
+  head_hidden: 64
+  lr: 0.0003
+  weight_decay: 0.0
+  batch_size: 256
   max_epochs: 200
   patience: 15
 
 # ---- Inference and evaluation ----
 inference:
-  n_grid: 400           # grid points over the scaled parameter range [0, 1]
+  n_grid: 400           # grid points over the scaled parameter range [0, 1] (one inferred parameter)
+  n_grid_per_dim: 40    # several parameters: grid of 40 x 40 x 40 = 64,000 points
   n_posterior_samples: 2000
 
 # ---- Hyperparameter sample (script 05) ----
@@ -79,6 +100,30 @@ baseline:
   learning_rate: 0.0005
   stop_after_epochs: 20
   max_num_epochs: 300
+
+# ---- Baseline: rejection ABC (script 06b) ----
+abc:
+  n_keep: 50            # keep the 50 training simulations whose features are closest to the observation
+
+# ---- Experiments (script 08): modality comparison + simulation budget ----
+experiments:
+  modality_sets: [[fmri], [eeg], [fmri, eeg]]
+  budgets: [1000, 2000, 4000, 8000, 16000]   # number of TRAINING simulations (validation/test stay the same)
+
+# ---- Minimal example from milestone 1 (script 01b): ONE Wilson-Cowan node, parameter P (as on the milestone-1 slides) ----
+minimal:
+  n_sims: 50000
+  P_low: 0.0
+  P_high: 4.0
+  sigma: 0.3            # noise of the node (slide 10)
+  dt_ms: 1.0            # 1 ms steps so that 200 Hz = every 5 steps
+  fs_hz: 200
+  discard_s: 1.0        # warm-up thrown away
+  sim_s: 2.0            # 2 s of EEG = 400 samples (slide 13)
+  n_sensors: 4          # lead field maps E to 4 sensors (slide 12)
+  sensor_noise: 0.05
+  examples: [0.5, 1.0, 2.0, 3.5]   # new recordings with known P, shown in the slide table (slide 15 used 1.0 and 2.0)
+  training: {lr: 0.001, weight_decay: 0.0001, batch_size: 256, x_hidden: 128, head_hidden: 128, max_epochs: 60, patience: 8}   # fixed, independent of nre:
 
 # ---- Toy example (script 01) ----
 toy:
