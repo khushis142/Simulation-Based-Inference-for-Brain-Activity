@@ -19,10 +19,11 @@ def repo_root():
 
 """
 load_config(path): reads a YAML file and returns it as a nested Python dictionary.
-The path is relative to the repository folder unless it is absolute.
+The path is relative to the repository folder unless it is absolute. Default: the file named in the environment variable
+SBI_CONFIG if it is set (e.g. a cluster or test config), otherwise configs/prototype.yaml.
 """
-def load_config(path="configs/prototype.yaml"):
-    path = pathlib.Path(path)
+def load_config(path=None):
+    path = pathlib.Path(path or os.environ.get("SBI_CONFIG", "configs/prototype.yaml"))
     if not path.is_absolute():
         path = repo_root() / path
     with open(path, "r") as f:
