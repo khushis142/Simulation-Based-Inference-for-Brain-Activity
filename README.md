@@ -11,6 +11,7 @@ Can the trained estimator be applied to real resting-state recordings (MPI-LEMON
 > simulations. The 20,000-simulation results in the milestone-2 guide are from the earlier EEG-only configuration;
 > they are not results for this joint setup. The joint dataset run and its calibration checks remain pending.
 > Full planning document: `docs/sbi_brain_project_handoff.md`. Project notes for Claude: `CLAUDE.md`.
+> For a human-oriented walkthrough of the design, architecture, code flow, and files, see `explanation.md`.
 
 ---
 
@@ -136,7 +137,7 @@ Start with the configured 2,000 simulations and benchmark generation time before
 | 1 | Setup, repo | prototype done |
 | 2 | Toy NRE | done, all checks PASS (`01_toy_nre.py`) |
 | 3 | Decisions: atlas, connectome, lead field | **open** (synthetic placeholder connectome in use) |
-| 4 | Wilson-Cowan simulator | 12-simulation joint fMRI/EEG check passed; cross-check against VBI still to do |
+| 4 | Wilson-Cowan simulator | 18-simulation joint fMRI/EEG check passed; cross-check against VBI still to do |
 | 5 | Observation models | fMRI and synthetic-lead-field EEG implemented; real lead field open |
 | 6 | Features | fMRI and EEG summary features implemented |
 | 7 | Dataset | joint fMRI + EEG generator retained; current 2,000-simulation run pending |

@@ -6,11 +6,9 @@ import sys, os, pathlib, time, importlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
 
-"""
-check_imports(): tries to import each required library and prints its version, or MISSING with the install hint.
-Returns True if all required libraries are present.
-"""
 def check_imports():
+    """check_imports(): tries to import each required library and prints its version, or MISSING with the install hint.
+    Returns True if all required libraries are present."""
     required = ["numpy", "scipy", "pandas", "matplotlib", "sklearn", "yaml", "h5py", "joblib", "tqdm", "torch"]
     optional = ["sbi"]
     all_ok = True

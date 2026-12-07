@@ -12,19 +12,17 @@ from src.features.fmri_features import compute_fmri_features
 from src.features.eeg_features import compute_eeg_features, compute_eeg_fc
 
 
-"""
-run_forward(cfg, C, L, theta, seed, device, keep_raw): simulates one batch of parameter sets.
-Input  theta [B, 3] (G, P, sigma), C connectome [N, N], L lead field [channels, N] (or None if EEG is off).
-Output dict with
-  fc_up [B, pairs], scalars [B, 4]   fMRI features (only if fMRI is enabled)
-  eeg_bp [B, channels * 5]           EEG band powers (only if EEG is enabled)
-  eeg_fc [B, channel pairs]          EEG channel-to-channel correlation (only if eeg.fc is true)
-  valid [B] bool                     False for NaN/inf, frozen activity, saturation, or bad BOLD/EEG
-  and, if keep_raw is True, also E, E_fast, bold, eeg (raw signals, for plots and checks only; missing ones are None).
-Saturated simulations (time-mean E above 0.98 or below 0.02 in every region) are marked invalid: their EEG is only noise.
-The same seed gives the same noise, so a run can be repeated exactly.
-"""
 def run_forward(cfg, C, L, theta, seed, device="cpu", keep_raw=False):
+    """run_forward(cfg, C, L, theta, seed, device, keep_raw): simulates one batch of parameter sets.
+    Input  theta [B, 3] (G, P, sigma), C connectome [N, N], L lead field [channels, N] (or None if EEG is off).
+    Output dict with
+    fc_up [B, pairs], scalars [B, 4]   fMRI features (only if fMRI is enabled)
+    eeg_bp [B, channels * 5]           EEG band powers (only if EEG is enabled)
+    eeg_fc [B, channel pairs]          EEG channel-to-channel correlation (only if eeg.fc is true)
+    valid [B] bool                     False for NaN/inf, frozen activity, saturation, or bad BOLD/EEG
+    and, if keep_raw is True, also E, E_fast, bold, eeg (raw signals, for plots and checks only; missing ones are None).
+    Saturated simulations (time-mean E above 0.98 or below 0.02 in every region) are marked invalid: their EEG is only noise.
+    The same seed gives the same noise, so a run can be repeated exactly."""
     sim, fm = cfg["simulator"], cfg["fmri"]
     n_steps, save_every, _ = simulation_settings(cfg)
     fast_every, fast_start, fast_steps = eeg_settings(cfg)

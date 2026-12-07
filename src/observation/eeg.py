@@ -7,11 +7,9 @@ from pathlib import Path
 import numpy as np
 
 
-"""
-make_synthetic_leadfield(n_channels, n_regions, seed): creates a deterministic, geometry-based placeholder lead field.
-Returns a row-normalized matrix [n_channels, n_regions]; it is for pipeline tests, not physiological conclusions.
-"""
 def make_synthetic_leadfield(n_channels=62, n_regions=68, seed=0):
+    """make_synthetic_leadfield(n_channels, n_regions, seed): creates a deterministic, geometry-based placeholder lead field.
+    Returns a row-normalized matrix [n_channels, n_regions]; it is for pipeline tests, not physiological conclusions."""
     if n_channels < 1 or n_regions < 1:
         raise ValueError("n_channels and n_regions must be positive")
     rng = np.random.default_rng(seed)
@@ -28,11 +26,9 @@ def make_synthetic_leadfield(n_channels=62, n_regions=68, seed=0):
     return leadfield.astype(np.float32)
 
 
-"""
-load_leadfield(cfg, n_regions): loads a configured .npy/.csv lead field or creates the synthetic placeholder.
-The result must be finite and have shape [eeg.n_channels, n_regions].
-"""
 def load_leadfield(cfg, n_regions):
+    """load_leadfield(cfg, n_regions): loads a configured .npy/.csv lead field or creates the synthetic placeholder.
+    The result must be finite and have shape [eeg.n_channels, n_regions]."""
     eeg = cfg["eeg"]
     path = eeg.get("leadfield_path")
     if path is None:
@@ -57,11 +53,9 @@ def load_leadfield(cfg, n_regions):
     return leadfield.astype(np.float32, copy=False)
 
 
-"""
-neural_to_eeg(E_fast, L, noise_rel, seed): projects [batch, regions, time] activity through L [channels, regions],
-adds repeatable white sensor noise, removes channel offsets, and applies average reference.
-"""
 def neural_to_eeg(E_fast, L, noise_rel=0.1, seed=0):
+    """neural_to_eeg(E_fast, L, noise_rel, seed): projects [batch, regions, time] activity through L [channels, regions],
+    adds repeatable white sensor noise, removes channel offsets, and applies average reference."""
     E = np.asarray(E_fast, dtype=np.float32)
     leadfield = np.asarray(L, dtype=np.float32)
     if E.ndim != 3 or leadfield.ndim != 2 or E.shape[1] != leadfield.shape[1]:
@@ -79,8 +73,6 @@ def neural_to_eeg(E_fast, L, noise_rel=0.1, seed=0):
     return eeg.astype(np.float32, copy=False)
 
 
-"""
-project_to_sensors(E, leadfield, sensor_noise_rel, seed): compatibility name for the EEG sensor projection.
-"""
 def project_to_sensors(E, leadfield, sensor_noise_rel=0.1, seed=0):
+    """project_to_sensors(E, leadfield, sensor_noise_rel, seed): compatibility name for the EEG sensor projection."""
     return neural_to_eeg(E, leadfield, sensor_noise_rel, seed)

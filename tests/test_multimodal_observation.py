@@ -1,3 +1,4 @@
+"""Tests for the associated project implementation."""
 import unittest
 
 import numpy as np
@@ -29,6 +30,7 @@ def small_config(fmri_enabled=True, eeg_enabled=True):
 
 
 class MultimodalObservationTests(unittest.TestCase):
+    """Test simulation timing, lead-field projection, and joint EEG/fMRI support."""
     def test_joint_simulation_covers_both_modalities(self):
         """Check that the requested EEG window fits inside the joint fMRI simulation."""
         cfg = small_config()

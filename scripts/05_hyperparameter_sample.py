@@ -17,11 +17,9 @@ from src.pipeline import prepare_data, get_hp, fit_nre, to_tensors, posterior_fo
 from src.nre.train import evaluate_pairs
 
 
-"""
-sample_settings(space, n_trials, seed): draws n_trials different random combinations from the lists in `space`.
-Returns a list of dicts such as {"lr": 0.001, "batch_size": 128, ...}.
-"""
 def sample_settings(space, n_trials, seed):
+    """sample_settings(space, n_trials, seed): draws n_trials different random combinations from the lists in `space`.
+    Returns a list of dicts such as {"lr": 0.001, "batch_size": 128, ...}."""
     rng = np.random.default_rng(seed)
     seen, out = set(), []
     tries = 0

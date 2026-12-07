@@ -7,13 +7,11 @@ import os
 import numpy as np
 
 
-"""
-make_synthetic_connectome(n_regions, seed): builds a fake but brain-like connectome.
-Regions get random 3D positions; connection strength falls with distance and is multiplied by a
-log-normal random factor; the matrix is made symmetric, the weakest 60% of links are removed,
-the diagonal is 0, and everything is divided by the maximum so the largest weight is 1.
-"""
 def make_synthetic_connectome(n_regions=68, seed=0):
+    """make_synthetic_connectome(n_regions, seed): builds a fake but brain-like connectome.
+    Regions get random 3D positions; connection strength falls with distance and is multiplied by a
+    log-normal random factor; the matrix is made symmetric, the weakest 60% of links are removed,
+    the diagonal is 0, and everything is divided by the maximum so the largest weight is 1."""
     rng = np.random.default_rng(seed)
     pos = rng.normal(size=(n_regions, 3))
     dist = np.linalg.norm(pos[:, None, :] - pos[None, :, :], axis=-1)
@@ -25,12 +23,10 @@ def make_synthetic_connectome(n_regions=68, seed=0):
     return w / w.max()
 
 
-"""
-load_connectome(cfg): returns C as float32, normalised by its maximum, with a zero diagonal.
-If cfg["connectome"]["path"] points to a .npy or .csv file, that matrix is used.
-Otherwise the synthetic placeholder is used and a loud warning is printed.
-"""
 def load_connectome(cfg):
+    """load_connectome(cfg): returns C as float32, normalised by its maximum, with a zero diagonal.
+    If cfg["connectome"]["path"] points to a .npy or .csv file, that matrix is used.
+    Otherwise the synthetic placeholder is used and a loud warning is printed."""
     ccfg = cfg["connectome"]
     path = ccfg.get("path")
     if path and os.path.exists(path):

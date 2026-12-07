@@ -7,22 +7,18 @@ import json
 import numpy as np
 
 
-"""
-save_method(folder, post, ex, names, theta_true, info): writes the results of one method.
-post / ex: output of summarize_multi (metrics and extras per parameter). theta_true [M, k]. info: any other numbers
-(training time, settings) for metrics.json.
-"""
 def save_method(folder, post, ex, names, theta_true, info=None):
+    """save_method(folder, post, ex, names, theta_true, info): writes the results of one method.
+    post / ex: output of summarize_multi (metrics and extras per parameter). theta_true [M, k]. info: any other numbers
+    (training time, settings) for metrics.json."""
     json.dump({**(info or {}), "names": list(names), "posterior_test": post}, open(os.path.join(folder, "metrics.json"), "w"), indent=2)
     arrays = {f"{key}_{n}": ex[n][key] for n in names for key in ("mean", "std", "pit", "crps", "cov_levels", "cov_values")}
     np.savez(os.path.join(folder, "posterior_test.npz"), names=np.array(names), theta_true=theta_true, **arrays)
 
 
-"""
-load_method(folder): reads what save_method wrote. Returns (metrics dict, arrays dict) or None if the folder has no results.
-arrays has theta_true [M, k] and, per parameter n, mean_n, std_n, pit_n, crps_n, cov_levels_n, cov_values_n.
-"""
 def load_method(folder):
+    """load_method(folder): reads what save_method wrote. Returns (metrics dict, arrays dict) or None if the folder has no results.
+    arrays has theta_true [M, k] and, per parameter n, mean_n, std_n, pit_n, crps_n, cov_levels_n, cov_values_n."""
     if not os.path.exists(os.path.join(folder, "metrics.json")):
         return None
     m = json.load(open(os.path.join(folder, "metrics.json")))

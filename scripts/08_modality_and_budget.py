@@ -27,11 +27,9 @@ from src.features.preprocess import load_dataset
 from src.nre.train import evaluate_pairs
 
 
-"""
-run_one(cfg, mods, n_train, device, n_test): prepares the data, trains one NRE and scores it on the test set.
-Returns a list of result rows: one per parameter plus one "mean" row (scale-free numbers averaged over parameters).
-"""
 def run_one(cfg, mods, n_train, device, n_test):
+    """run_one(cfg, mods, n_train, device, n_test): prepares the data, trains one NRE and scores it on the test set.
+    Returns a list of result rows: one per parameter plus one "mean" row (scale-free numbers averaged over parameters)."""
     data = prepare_data(cfg, mods, n_train)
     hp = get_hp(cfg)
     n_full = int(data["n_valid"] * cfg["dataset"]["split"][0])          # size of the full training set
@@ -52,10 +50,8 @@ def run_one(cfg, mods, n_train, device, n_test):
     return rows
 
 
-"""
-to_markdown(df, cols): a small markdown table with 3 decimals, for the slides.
-"""
 def to_markdown(df, cols):
+    """to_markdown(df, cols): a small markdown table with 3 decimals, for the slides."""
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for _, r in df.iterrows():
         lines.append("| " + " | ".join(f"{r[c]:.3f}" if isinstance(r[c], float) else str(r[c]) for c in cols) + " |")

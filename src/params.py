@@ -6,18 +6,14 @@ Every inferred parameter has a uniform prior prior.<name>: [low, high].
 """
 import numpy as np
 
-"""
-PARAM_NAMES: column order of theta in the simulator and in the dataset file.
-"""
+# PARAM_NAMES: column order of theta in the simulator and in the dataset file.
 PARAM_NAMES = ["G", "P", "sigma"]
 
 
-"""
-inferred_params(cfg): returns (names, columns, lows, highs) of the inferred parameters, in PARAM_NAMES order.
-names: list like ["G", "P", "sigma"]; columns: their column index in theta; lows / highs: float arrays [k].
-Also accepts the old one-parameter config style (prior.G_low / prior.G_high).
-"""
 def inferred_params(cfg):
+    """inferred_params(cfg): returns (names, columns, lows, highs) of the inferred parameters, in PARAM_NAMES order.
+    names: list like ["G", "P", "sigma"]; columns: their column index in theta; lows / highs: float arrays [k].
+    Also accepts the old one-parameter config style (prior.G_low / prior.G_high)."""
     pr = cfg["prior"]
     if "infer" not in pr:
         return ["G"], [0], np.array([pr["G_low"]], float), np.array([pr["G_high"]], float)
@@ -28,11 +24,9 @@ def inferred_params(cfg):
     return names, cols, lows, highs
 
 
-"""
-sample_theta(cfg, n, rng): draws n full parameter sets [n, 3] (G, P, sigma): inferred parameters from their uniform priors,
-the others at their fixed values (G fixed at the middle of its range if it is not inferred).
-"""
 def sample_theta(cfg, n, rng):
+    """sample_theta(cfg, n, rng): draws n full parameter sets [n, 3] (G, P, sigma): inferred parameters from their uniform priors,
+    the others at their fixed values (G fixed at the middle of its range if it is not inferred)."""
     names, cols, lows, highs = inferred_params(cfg)
     sim = cfg["simulator"]
     theta = np.empty((n, 3), np.float32)
@@ -44,8 +38,6 @@ def sample_theta(cfg, n, rng):
     return theta
 
 
-"""
-param_label(name): pretty name for plots and tables.
-"""
 def param_label(name):
+    """param_label(name): pretty name for plots and tables."""
     return {"sigma": "sigma (noise)", "G": "G (coupling)", "P": "P (drive)"}.get(name, name)

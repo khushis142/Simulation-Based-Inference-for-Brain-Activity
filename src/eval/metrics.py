@@ -7,19 +7,17 @@ import numpy as np
 from scipy import stats
 
 
-"""
-summarize_posterior(samples, theta_true, prior_low, prior_high): scores posteriors for M test simulations.
-Input  samples [M, S]: S posterior samples per test simulation (in original parameter units).
-       theta_true [M]: the true parameter values.
-Output (metrics, extras):
-  metrics: rmse (posterior mean vs truth), mae, nrmse = rmse / prior std (scale-free), contraction (mean posterior std / prior std; < 1 is good),
-           coverage_50 and coverage_90 (fraction of truths inside the central 50% / 90% credible interval;
-           should be about 0.5 / 0.9), pit_ks (Kolmogorov-Smirnov distance of the rank values to uniform; small is good),
-           crps (mean CRPS of the posterior at the true value; lower is better) and
-           crpss = 1 - crps / crps_of_the_prior (skill score as in LF-BSR; 0 = no better than the prior, 1 = perfect).
-  extras: arrays mean [M], std [M], pit [M] (rank of the truth inside its posterior samples; flat histogram = calibrated).
-"""
 def summarize_posterior(samples, theta_true, prior_low, prior_high):
+    """summarize_posterior(samples, theta_true, prior_low, prior_high): scores posteriors for M test simulations.
+    Input  samples [M, S]: S posterior samples per test simulation (in original parameter units).
+    theta_true [M]: the true parameter values.
+    Output (metrics, extras):
+    metrics: rmse (posterior mean vs truth), mae, nrmse = rmse / prior std (scale-free), contraction (mean posterior std / prior std; < 1 is good),
+    coverage_50 and coverage_90 (fraction of truths inside the central 50% / 90% credible interval;
+    should be about 0.5 / 0.9), pit_ks (Kolmogorov-Smirnov distance of the rank values to uniform; small is good),
+    crps (mean CRPS of the posterior at the true value; lower is better) and
+    crpss = 1 - crps / crps_of_the_prior (skill score as in LF-BSR; 0 = no better than the prior, 1 = perfect).
+      extras: arrays mean [M], std [M], pit [M] (rank of the truth inside its posterior samples; flat histogram = calibrated)."""
     samples = np.asarray(samples, dtype=np.float64)
     theta_true = np.asarray(theta_true, dtype=np.float64)
     mean, std = samples.mean(axis=1), samples.std(axis=1)
@@ -41,13 +39,11 @@ def summarize_posterior(samples, theta_true, prior_low, prior_high):
     return metrics, {"mean": mean, "std": std, "pit": pit, "crps": crps}
 
 
-"""
-crps_from_samples(samples, y): Continuous Ranked Probability Score of a sample-based distribution at the observed value y,
-CRPS = E|X - y| - 0.5 E|X - X'| (Gneiting & Raftery 2007; also eq. 8 in LF-BSR), one value per row.
-E|X - X'| is computed exactly from the sorted samples in O(S log S): (2 / S^2) * sum_i (2i - S - 1) x_(i).
-Input samples [M, S], y [M]. Output [M]. Lower is better; a point mass at the truth gives 0.
-"""
 def crps_from_samples(samples, y):
+    """crps_from_samples(samples, y): Continuous Ranked Probability Score of a sample-based distribution at the observed value y,
+    CRPS = E|X - y| - 0.5 E|X - X'| (Gneiting & Raftery 2007; also eq. 8 in LF-BSR), one value per row.
+    E|X - X'| is computed exactly from the sorted samples in O(S log S): (2 / S^2) * sum_i (2i - S - 1) x_(i).
+    Input samples [M, S], y [M]. Output [M]. Lower is better; a point mass at the truth gives 0."""
     x = np.sort(np.asarray(samples, dtype=np.float64), axis=1)
     y = np.asarray(y, dtype=np.float64)
     S = x.shape[1]
@@ -57,20 +53,16 @@ def crps_from_samples(samples, y):
     return term1 - 0.5 * term2
 
 
-"""
-crps_uniform(y, a, b): exact CRPS of the uniform prior U(a, b) at the values y (the reference forecast for CRPSS).
-E|U - y| = ((y-a)^2 + (b-y)^2) / (2 (b-a)) for y inside [a, b], and E|U - U'| = (b - a) / 3.
-"""
 def crps_uniform(y, a, b):
+    """crps_uniform(y, a, b): exact CRPS of the uniform prior U(a, b) at the values y (the reference forecast for CRPSS).
+    E|U - y| = ((y-a)^2 + (b-y)^2) / (2 (b-a)) for y inside [a, b], and E|U - U'| = (b - a) / 3."""
     y = np.asarray(y, dtype=np.float64)
     return ((y - a) ** 2 + (b - y) ** 2) / (2.0 * (b - a)) - (b - a) / 6.0
 
 
-"""
-coverage_curve(samples, theta_true, levels): empirical coverage of central credible intervals for many levels.
-Returns (levels, coverage). A calibrated posterior lies on the diagonal coverage = level.
-"""
 def coverage_curve(samples, theta_true, levels=None):
+    """coverage_curve(samples, theta_true, levels): empirical coverage of central credible intervals for many levels.
+    Returns (levels, coverage). A calibrated posterior lies on the diagonal coverage = level."""
     levels = np.linspace(0.05, 0.95, 19) if levels is None else np.asarray(levels)
     samples = np.asarray(samples)
     cov = []
@@ -81,20 +73,16 @@ def coverage_curve(samples, theta_true, levels=None):
     return levels, np.array(cov)
 
 
-"""
-SCALE_FREE: metric names that can be averaged over parameters with different units.
-"""
+# SCALE_FREE: metric names that can be averaged over parameters with different units.
 SCALE_FREE = ["nrmse", "contraction", "coverage_50", "coverage_90", "pit_ks", "crpss"]
 
 
-"""
-summarize_multi(samples, theta_true, lows, highs, names): scores posteriors over k parameters, one marginal at a time.
-Input  samples [M, S, k] (original units), theta_true [M, k], lows / highs [k] prior ranges, names list of k strings.
-Output (metrics, extras):
-  metrics = {name: {...summarize_posterior numbers...} for every parameter, "mean": average of SCALE_FREE numbers}
-  extras  = {name: {mean, std, pit, crps, cov_levels, cov_values} for every parameter}
-"""
 def summarize_multi(samples, theta_true, lows, highs, names):
+    """summarize_multi(samples, theta_true, lows, highs, names): scores posteriors over k parameters, one marginal at a time.
+    Input  samples [M, S, k] (original units), theta_true [M, k], lows / highs [k] prior ranges, names list of k strings.
+    Output (metrics, extras):
+    metrics = {name: {...summarize_posterior numbers...} for every parameter, "mean": average of SCALE_FREE numbers}
+      extras  = {name: {mean, std, pit, crps, cov_levels, cov_values} for every parameter}"""
     samples = np.asarray(samples)
     theta_true = np.asarray(theta_true)
     metrics, extras = {}, {}

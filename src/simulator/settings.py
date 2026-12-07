@@ -5,25 +5,19 @@ The fMRI and EEG windows are captured from one simulation; EEG-only runs use the
 import numpy as np
 
 
-"""
-fmri_enabled(cfg): True if the fMRI observation model is switched on (default True for old configs).
-"""
 def fmri_enabled(cfg):
+    """fmri_enabled(cfg): True if the fMRI observation model is switched on (default True for old configs)."""
     return bool(cfg.get("fmri", {}).get("enabled", True))
 
 
-"""
-eeg_enabled(cfg): True if the EEG observation model is switched on.
-"""
 def eeg_enabled(cfg):
+    """eeg_enabled(cfg): True if the EEG observation model is switched on."""
     return bool(cfg.get("eeg", {}).get("enabled", False))
 
 
-"""
-simulation_settings(cfg): derives the number of Euler steps, slow-save interval, and duration required by every enabled
-modality. Returns (n_steps, save_every, total_s); n_steps is rounded up to a whole slow-save interval.
-"""
 def simulation_settings(cfg):
+    """simulation_settings(cfg): derives the number of Euler steps, slow-save interval, and duration required by every enabled
+    modality. Returns (n_steps, save_every, total_s); n_steps is rounded up to a whole slow-save interval."""
     sim, fm, eeg = cfg["simulator"], cfg["fmri"], cfg["eeg"]
     if sim["dt_ms"] <= 0 or sim["save_dt_s"] <= 0:
         raise ValueError("simulator.dt_ms and simulator.save_dt_s must be positive")
@@ -64,11 +58,9 @@ def simulation_settings(cfg):
     return n_steps, save_every, total_s
 
 
-"""
-eeg_recording_settings(cfg): returns the EEG sample interval, start step, and sample count, or None when EEG is disabled.
-The window starts after the fMRI warm-up when fMRI is enabled; otherwise it starts after eeg.discard_s.
-"""
 def eeg_recording_settings(cfg):
+    """eeg_recording_settings(cfg): returns the EEG sample interval, start step, and sample count, or None when EEG is disabled.
+    The window starts after the fMRI warm-up when fMRI is enabled; otherwise it starts after eeg.discard_s."""
     if not eeg_enabled(cfg):
         return None
     simulation_settings(cfg)
@@ -80,11 +72,9 @@ def eeg_recording_settings(cfg):
     return every, start_step, n_samples
 
 
-"""
-eeg_settings(cfg): returns (fast_every, fast_start, fast_steps) in Euler steps for averaged EEG capture,
-or (0, 0, 0) when EEG is disabled.
-"""
 def eeg_settings(cfg):
+    """eeg_settings(cfg): returns (fast_every, fast_start, fast_steps) in Euler steps for averaged EEG capture,
+    or (0, 0, 0) when EEG is disabled."""
     recording = eeg_recording_settings(cfg)
     if recording is None:
         return 0, 0, 0

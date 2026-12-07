@@ -7,20 +7,16 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
-"""
-_save(fig, path): tidies the layout, writes the figure to `path` and closes it.
-"""
 def _save(fig, path):
+    """_save(fig, path): tidies the layout, writes the figure to `path` and closes it."""
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
 
 
-"""
-plot_training_curves(history, path, chance): training and validation loss per epoch (left) and the balancing sum
-mean(sigmoid(l)) on true + shuffled pairs (right). Dashed lines: chance loss 1.386 and the ideal balancing value 1.
-"""
 def plot_training_curves(history, path, chance=2 * np.log(2)):
+    """plot_training_curves(history, path, chance): training and validation loss per epoch (left) and the balancing sum
+    mean(sigmoid(l)) on true + shuffled pairs (right). Dashed lines: chance loss 1.386 and the ideal balancing value 1."""
     ep = [h["epoch"] for h in history]
     fig, ax = plt.subplots(1, 2, figsize=(10, 3.6))
     ax[0].plot(ep, [h["train_loss"] for h in history], label="train")
@@ -35,39 +31,33 @@ def plot_training_curves(history, path, chance=2 * np.log(2)):
     _save(fig, path)
 
 
-"""
-plot_recovery(theta_true, mean, std, path, title): posterior mean (with +-1 std bars) against the true parameter for all
-test simulations. Points on the diagonal = good recovery.
-"""
-def plot_recovery(theta_true, mean, std, path, title="Parameter recovery"):
+def plot_recovery(theta_true, mean, std, path, title="Parameter recovery", parameter_name="G"):
+    """plot_recovery(theta_true, mean, std, path, title, parameter_name): plots posterior mean and one-standard-deviation
+    bars against the true parameter across test simulations. Points on the diagonal indicate accurate recovery."""
     fig, ax = plt.subplots(figsize=(4.6, 4.4))
     ax.errorbar(theta_true, mean, yerr=std, fmt="o", ms=3, alpha=0.5, elinewidth=0.6)
     lim = [min(theta_true.min(), mean.min()), max(theta_true.max(), mean.max())]
     ax.plot(lim, lim, "k--", lw=1)
-    ax.set(xlabel="true G", ylabel="posterior mean of G", title=title)
+    ax.set(xlabel=f"true {parameter_name}", ylabel=f"posterior mean of {parameter_name}", title=title)
     _save(fig, path)
 
 
-"""
-plot_calibration(pit, cov_levels, cov_values, path, title): left: histogram of rank values (flat = calibrated);
-right: coverage curve (expected vs observed fraction of truths inside credible intervals; diagonal = calibrated).
-"""
-def plot_calibration(pit, cov_levels, cov_values, path, title="Calibration"):
+def plot_calibration(pit, cov_levels, cov_values, path, title="Calibration", parameter_name="G"):
+    """plot_calibration(pit, cov_levels, cov_values, path, title, parameter_name): plots rank values and empirical coverage.
+    A flat rank histogram and a coverage curve on the diagonal indicate calibration."""
     fig, ax = plt.subplots(1, 2, figsize=(9, 3.8))
     ax[0].hist(pit, bins=10, range=(0, 1), edgecolor="k")
     ax[0].axhline(len(pit) / 10, color="r", ls="--")
-    ax[0].set(xlabel="rank of true G in its posterior", ylabel="count", title=title + ": rank histogram")
+    ax[0].set(xlabel=f"rank of true {parameter_name} in its posterior", ylabel="count", title=title + ": rank histogram")
     ax[1].plot(cov_levels, cov_values, "o-")
     ax[1].plot([0, 1], [0, 1], "k--")
     ax[1].set(xlabel="credible level", ylabel="observed coverage", title="Coverage curve")
     _save(fig, path)
 
 
-"""
-plot_example_posteriors(grid, probs, g_true, path, k): posterior density over G for the first k test simulations,
-with the true G as a vertical line.
-"""
-def plot_example_posteriors(grid, probs, g_true, path, k=6):
+def plot_example_posteriors(grid, probs, g_true, path, k=6, parameter_name="G"):
+    """plot_example_posteriors(grid, probs, g_true, path, k, parameter_name): plots posterior densities for the first k
+    test simulations, with each true parameter value shown as a vertical line."""
     k = min(k, len(g_true))
     fig, ax = plt.subplots(1, k, figsize=(2.6 * k, 2.6), sharey=False)
     ax = np.atleast_1d(ax)
@@ -75,16 +65,14 @@ def plot_example_posteriors(grid, probs, g_true, path, k=6):
     for i in range(k):
         ax[i].plot(grid, dens[i])
         ax[i].axvline(g_true[i], color="r", ls="--")
-        ax[i].set(xlabel="G", title=f"true G = {g_true[i]:.2f}")
+        ax[i].set(xlabel=parameter_name, title=f"true {parameter_name} = {g_true[i]:.2f}")
     ax[0].set_ylabel("posterior density")
     _save(fig, path)
 
 
-"""
-plot_prior_predictive(theta, scalars, valid, names, path): each scalar feature against G for all simulations
-(prior predictive check, roadmap Step 7). Features that do not change with G carry no information about G.
-"""
 def plot_prior_predictive(g, scalars, valid, names, path):
+    """plot_prior_predictive(g, scalars, valid, names, path): each scalar feature against G for all simulations
+    (prior predictive check, roadmap Step 7). Features that do not change with G carry no information about G."""
     fig, ax = plt.subplots(1, len(names), figsize=(3.3 * len(names), 3.2))
     for i, nme in enumerate(names):
         ax[i].scatter(g[valid], scalars[valid, i], s=4, alpha=0.5)
@@ -92,12 +80,10 @@ def plot_prior_predictive(g, scalars, valid, names, path):
     _save(fig, path)
 
 
-"""
-plot_simulator_check(E_low, E_high, bold_low, bold_high, g_low, g_high, g_all, scalars, names, path):
-sanity figure for the simulator: neural activity of region 0 (first 5 s) and BOLD of region 0 for the lowest and
-highest G, plus all scalar features against G.
-"""
 def plot_simulator_check(E_low, E_high, bold_low, bold_high, g_low, g_high, g_all, scalars, names, path, save_dt_s, tr_s):
+    """plot_simulator_check(E_low, E_high, bold_low, bold_high, g_low, g_high, g_all, scalars, names, path, save_dt_s, tr_s):
+    sanity figure for the simulator: neural activity of region 0 (first 5 s) and BOLD of region 0 for the lowest and
+    highest G, plus all scalar features against G."""
     n_e = int(5 / save_dt_s)
     fig, ax = plt.subplots(2, 3, figsize=(13, 6.5))
     ax = ax.ravel()
@@ -119,11 +105,9 @@ def plot_simulator_check(E_low, E_high, bold_low, bold_high, g_low, g_high, g_al
     _save(fig, path)
 
 
-"""
-plot_toy_check(theta_grid, learned, exact, x_obs, probs, mean_exact, std_exact, path): toy example (Step 2).
-Left: learned logit versus exact logit for one observation x. Right: learned posterior versus the exact Gaussian posterior.
-"""
 def plot_toy_check(theta_grid, learned, exact, x_obs, post_learned, post_exact, path):
+    """plot_toy_check(theta_grid, learned, exact, x_obs, post_learned, post_exact, path): toy example (Step 2).
+    Left: learned logit versus exact logit for one observation x. Right: learned posterior versus the exact Gaussian posterior."""
     fig, ax = plt.subplots(1, 2, figsize=(9.5, 3.8))
     ax[0].plot(theta_grid, exact, "k--", label="exact logit")
     ax[0].plot(theta_grid, learned, label="learned logit")
@@ -136,12 +120,10 @@ def plot_toy_check(theta_grid, learned, exact, x_obs, post_learned, post_exact, 
     _save(fig, path)
 
 
-"""
-plot_eeg_check(eeg_low, eeg_high, g_low, g_high, fs_hz, g_all, band_mean, band_names, path): sanity figure for EEG.
-Left: 3 s of EEG channel 0 for the lowest and highest G. Middle: their power spectra (Welch, log scale, 1-40 Hz).
-Right: channel-averaged log relative band power against the swept parameter (bands that move with it are informative).
-"""
 def plot_eeg_check(eeg_low, eeg_high, g_low, g_high, fs_hz, g_all, band_mean, band_names, path, param_name="G"):
+    """plot_eeg_check(eeg_low, eeg_high, g_low, g_high, fs_hz, g_all, band_mean, band_names, path, param_name="G"): sanity figure for EEG.
+    Left: 3 s of EEG channel 0 for the lowest and highest swept parameter values. Middle: their power spectra (Welch, log scale, 1-40 Hz).
+    Right: channel-averaged log relative band power against the swept parameter (bands that move with it are informative)."""
     from scipy.signal import welch
     n = int(3 * fs_hz)
     t = np.arange(n) / fs_hz
@@ -164,12 +146,10 @@ def plot_eeg_check(eeg_low, eeg_high, g_low, g_high, fs_hz, g_all, band_mean, ba
 
 
 
-"""
-plot_prior_predictive_multi(theta, names, feats, feat_names, valid, path, max_points): prior predictive check for several
-parameters. Grid of scatter plots: row = feature, column = parameter (only valid simulations, at most max_points dots).
-A feature that changes along a parameter carries information about it; flat clouds carry none.
-"""
 def plot_prior_predictive_multi(theta, names, feats, feat_names, valid, path, max_points=3000):
+    """plot_prior_predictive_multi(theta, names, feats, feat_names, valid, path, max_points): prior predictive check for several
+    parameters. Grid of scatter plots: row = feature, column = parameter (only valid simulations, at most max_points dots).
+    A feature that changes along a parameter carries information about it; flat clouds carry none."""
     idx = np.flatnonzero(valid)[:max_points]
     nr, nc = len(feat_names), len(names)
     fig, ax = plt.subplots(nr, nc, figsize=(3.2 * nc, 2.2 * nr), squeeze=False)
@@ -184,12 +164,10 @@ def plot_prior_predictive_multi(theta, names, feats, feat_names, valid, path, ma
     _save(fig, path)
 
 
-"""
-plot_recovery_multi(theta_true, ex, names, path, title): one panel per parameter: posterior mean (+- 1 std) against the
-true value for all test simulations. Points on the diagonal = good recovery; long error bars = the data say little.
-ex is the extras dict of summarize_multi ({name: {"mean", "std", ...}}).
-"""
 def plot_recovery_multi(theta_true, ex, names, path, title="Recovery"):
+    """plot_recovery_multi(theta_true, ex, names, path, title): one panel per parameter: posterior mean (+- 1 std) against the
+    true value for all test simulations. Points on the diagonal = good recovery; long error bars = the data say little.
+    ex is the extras dict of summarize_multi ({name: {"mean", "std", ...}})."""
     k = len(names)
     fig, ax = plt.subplots(1, k, figsize=(4.2 * k, 4.0), squeeze=False)
     for j, n in enumerate(names):
@@ -201,11 +179,9 @@ def plot_recovery_multi(theta_true, ex, names, path, title="Recovery"):
     _save(fig, path)
 
 
-"""
-plot_calibration_multi(ex, names, path, title): top row: rank histogram of each parameter (flat = calibrated);
-bottom row: coverage curve of each parameter (on the diagonal = calibrated; below = overconfident, above = underconfident).
-"""
 def plot_calibration_multi(ex, names, path, title="Calibration"):
+    """plot_calibration_multi(ex, names, path, title): top row: rank histogram of each parameter (flat = calibrated);
+    bottom row: coverage curve of each parameter (on the diagonal = calibrated; below = overconfident, above = underconfident)."""
     k = len(names)
     fig, ax = plt.subplots(2, k, figsize=(4.0 * k, 6.6), squeeze=False)
     for j, n in enumerate(names):
@@ -219,11 +195,9 @@ def plot_calibration_multi(ex, names, path, title="Calibration"):
     _save(fig, path)
 
 
-"""
-plot_example_marginals(axes, marginals, theta_true, names, path, n_examples): rows = test simulations, columns = parameters;
-each panel is the 1D marginal posterior density with the true value as a red dashed line.
-"""
 def plot_example_marginals(axes, marginals, theta_true, names, path, n_examples=4):
+    """plot_example_marginals(axes, marginals, theta_true, names, path, n_examples): rows = test simulations, columns = parameters;
+    each panel is the 1D marginal posterior density with the true value as a red dashed line."""
     k = len(names)
     r = min(n_examples, theta_true.shape[0])
     fig, ax = plt.subplots(r, k, figsize=(3.3 * k, 2.2 * r), squeeze=False)
@@ -239,12 +213,10 @@ def plot_example_marginals(axes, marginals, theta_true, names, path, n_examples=
     _save(fig, path)
 
 
-"""
-plot_corner(samples, truth, names, lows, highs, path, title): corner plot of the posterior of ONE observation.
-Diagonal: histogram of each parameter; below the diagonal: 2D histogram of each pair. Red = true values.
-A tilted 2D cloud means the two parameters trade off against each other (only their combination is identified).
-"""
 def plot_corner(samples, truth, names, lows, highs, path, title="Posterior"):
+    """plot_corner(samples, truth, names, lows, highs, path, title): corner plot of the posterior of ONE observation.
+    Diagonal: histogram of each parameter; below the diagonal: 2D histogram of each pair. Red = true values.
+    A tilted 2D cloud means the two parameters trade off against each other (only their combination is identified)."""
     k = len(names)
     fig, ax = plt.subplots(k, k, figsize=(2.6 * k, 2.6 * k), squeeze=False)
     for i in range(k):

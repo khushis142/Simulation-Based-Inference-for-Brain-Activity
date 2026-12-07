@@ -1,3 +1,4 @@
+"""Tests for the associated project implementation."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,7 @@ from src.pipeline import build_model, get_modalities, prepare_data, posterior_fo
 
 
 class MultimodalPipelineTests(unittest.TestCase):
+    """Test joint and single-modality preprocessing and posterior grid shapes."""
     def test_joint_dataset_prepares_and_scores_all_parameters(self):
         """Check joint and single-modality preprocessing plus 3D posterior output shapes."""
         n = 30

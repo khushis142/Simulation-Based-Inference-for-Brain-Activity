@@ -7,16 +7,14 @@ those kept parameters are (approximate) posterior samples.
 import numpy as np
 
 
-"""
-rejection_abc(X_ref, theta_ref, X_obs, n_keep, chunk): for every observed feature vector, returns the theta values of the
-n_keep nearest reference simulations (Euclidean distance on standardised features).
-Input  X_ref [N, f] features of the reference (training) simulations, theta_ref [N] their parameters,
-       X_obs [M, f] observations. Features must already be standardised (FeaturePreprocessor does that).
-Output samples [M, n_keep] and the acceptance rate n_keep / N.
-Weaknesses (why it is only a baseline): the distance treats every feature as equally important, and with a fixed
-simulation budget the kept samples come from a neighbourhood that is wider than the true posterior (too wide = underconfident).
-"""
 def rejection_abc(X_ref, theta_ref, X_obs, n_keep=50, chunk=256):
+    """rejection_abc(X_ref, theta_ref, X_obs, n_keep, chunk): for every observed feature vector, returns the theta values of the
+    n_keep nearest reference simulations (Euclidean distance on standardised features).
+    Input  X_ref [N, f] features of the reference (training) simulations, theta_ref [N] their parameters,
+    X_obs [M, f] observations. Features must already be standardised (FeaturePreprocessor does that).
+    Output samples [M, n_keep] and the acceptance rate n_keep / N.
+    Weaknesses (why it is only a baseline): the distance treats every feature as equally important, and with a fixed
+    simulation budget the kept samples come from a neighbourhood that is wider than the true posterior (too wide = underconfident)."""
     X_ref = np.asarray(X_ref, dtype=np.float64)
     theta_ref = np.asarray(theta_ref)
     ref_sq = (X_ref ** 2).sum(axis=1)

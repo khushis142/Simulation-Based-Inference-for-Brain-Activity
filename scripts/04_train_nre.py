@@ -24,12 +24,10 @@ from src.eval.plots import (plot_training_curves, plot_recovery_multi, plot_cali
                             plot_corner)
 
 
-"""
-print_checks(pairs, post, names): prints the success checks of roadmap Section 7 for the test set as PASS / FAIL lines,
-one block per parameter. A parameter whose contraction stays near 1 is NOT identifiable from the data: that is a valid
-finding, not a bug, and it is reported as INFO instead of FAIL.
-"""
 def print_checks(pairs, post, names):
+    """print_checks(pairs, post, names): prints the success checks of roadmap Section 7 for the test set as PASS / FAIL lines,
+    one block per parameter. A parameter whose contraction stays near 1 is NOT identifiable from the data: that is a valid
+    finding, not a bug, and it is reported as INFO instead of FAIL."""
     checks = {
         "test loss clearly below chance 1.386 (< 1.30)": pairs["loss"] < 1.30,
         "balancing sum between 0.95 and 1.05": 0.95 <= pairs["balancing"] <= 1.05,
@@ -46,10 +44,8 @@ def print_checks(pairs, post, names):
     return {k: bool(v) for k, v in checks.items()}
 
 
-"""
-print_param_table(post, names): one line per parameter with the main numbers, plus the average of the scale-free ones.
-"""
 def print_param_table(post, names):
+    """print_param_table(post, names): one line per parameter with the main numbers, plus the average of the scale-free ones."""
     print(f"\n  {'parameter':10s} {'RMSE':>7s} {'RMSE/prior std':>15s} {'contraction':>12s} {'cov50':>6s} {'cov90':>6s} {'CRPSS':>6s}")
     for n in names:
         m = post[n]
@@ -93,11 +89,9 @@ if __name__ == "__main__":
     print(f"\nTraining {train_s:.0f} s ({len(history)} epochs). Posterior for {n['test']} test recordings: {infer_s:.0f} s")
     print(f"Test pair metrics: loss {pairs_test['loss']:.3f} (chance 1.386), balancing {pairs_test['balancing']:.3f}, AUC {pairs_test['auc']:.3f}")
     print_param_table(post, names)
-    """
-    Trade-offs between parameters: correlation of two parameters INSIDE each posterior (from its samples), averaged over
-    the test recordings. Near 0 = the data pin them down separately; strongly negative = "more of one, less of the other"
-    explains the data equally well (partial non-identifiability, visible as a diagonal band in the corner plots).
-    """
+    # Trade-offs between parameters: correlation of two parameters INSIDE each posterior (from its samples), averaged over
+    # the test recordings. Near 0 = the data pin them down separately; strongly negative = "more of one, less of the other"
+    # explains the data equally well (partial non-identifiability, visible as a diagonal band in the corner plots).
     pair_corr = {}
     if len(names) > 1:
         S = ex["samples"]

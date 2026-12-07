@@ -13,11 +13,10 @@ from src.eval.metrics import summarize_multi
 from src.params import inferred_params
 
 
-"""
-get_modalities(cfg, override): which data types to use, e.g. ["fmri", "eeg"]. A command-line override such as
-"fmri,eeg" or "eeg" wins over cfg["features"]["modalities"]. Default ["fmri"].
-"""
 def get_modalities(cfg, override=None):
+    """get_modalities(cfg, override): which data types to use, e.g. ["fmri", "eeg"]. A command-line override such as
+    "fmri,eeg" or "eeg" wins over cfg["features"]["modalities"]. Uses the configured modalities; if that setting is
+    absent, falls back to ["fmri"]. The current prototype config selects both fMRI and EEG."""
     if override:
         modalities = [m.strip() for m in override.split(",") if m.strip()]
     else:
@@ -30,17 +29,15 @@ def get_modalities(cfg, override=None):
     return modalities
 
 
-"""
-prepare_data(cfg, modalities, n_train): loads the HDF5 dataset, removes invalid simulations, splits 80/10/10, fits PCA
-and scalers on the TRAINING part only, and scales every inferred parameter to [0, 1] (prior range -> [0, 1]).
-  modalities: list like ["fmri"], ["eeg"], ["fmri", "eeg"] (None = from the config).
-  n_train: if given, only the first n_train training simulations are used (simulation-budget experiment); validation
-           and test sets stay exactly the same, and the preprocessing is fitted on the smaller training set only.
-Returns a dict: X[split] = list of feature arrays (one per modality), x_dims, n_feat (total),
-theta[split] true parameters [n, k] (original units), u[split] scaled parameters [n, k], names (k parameter names),
-low / high (prior ranges [k]), preprocessor, modalities, n_total, n_valid.
-"""
 def prepare_data(cfg, modalities=None, n_train=None):
+    """prepare_data(cfg, modalities, n_train): loads the HDF5 dataset, removes invalid simulations, applies the configured
+    train/validation/test split, fits PCA and scalers on the training portion only, and scales inferred parameters to [0, 1].
+    modalities: list like ["fmri"], ["eeg"], ["fmri", "eeg"] (None = from the config).
+    n_train: if given, only the first n_train training simulations are used (simulation-budget experiment); validation
+    and test sets stay exactly the same, and the preprocessing is fitted on the smaller training set only.
+    Returns a dict: X[split] = list of feature arrays (one per modality), x_dims, n_feat (total),
+    theta[split] true parameters [n, k] (original units), u[split] scaled parameters [n, k], names (k parameter names),
+    low / high (prior ranges [k]), preprocessor, modalities, n_total, n_valid."""
     mods = list(modalities) if modalities else get_modalities(cfg)
     if not mods or len(set(mods)) != len(mods) or set(mods) - {"fmri", "eeg"}:
         raise ValueError("modalities must contain distinct values from 'fmri' and 'eeg'")
@@ -72,64 +69,52 @@ def prepare_data(cfg, modalities=None, n_train=None):
     return data
 
 
-"""
-concat_features(data, split): all modalities of one split glued side by side into one array [n, n_feat].
-Used by the baselines (sbi NPE, ABC), which take a single feature vector.
-"""
 def concat_features(data, split):
+    """concat_features(data, split): all modalities of one split glued side by side into one array [n, n_feat].
+    Used by the baselines (sbi NPE, ABC), which take a single feature vector."""
     return np.hstack(data["X"][split]).astype(np.float32)
 
 
-"""
-get_hp(cfg, overrides): returns the training hyperparameters from the config (cfg["nre"]), with optional overrides.
-"""
 def get_hp(cfg, overrides=None):
+    """get_hp(cfg, overrides): returns the training hyperparameters from the config (cfg["nre"]), with optional overrides."""
     hp = dict(cfg["nre"])
     hp.update(overrides or {})
     return hp
 
 
-"""
-build_model(data, hp): creates an untrained RatioNet for k parameters and one encoder per data type
-(x_dims = [54] for fMRI only, [310] for EEG only, [54, 310] for both).
-"""
 def build_model(data, hp):
+    """build_model(data, hp): creates an untrained RatioNet for k parameters and one encoder per data type
+    (x_dims = [54] for fMRI only, [310] for EEG only, [54, 310] for both)."""
     return RatioNet(theta_dim=len(data["names"]), x_dims=data["x_dims"], emb_dim=hp["emb_dim"], theta_hidden=hp["theta_hidden"],
                     x_hidden=hp["x_hidden"], head_hidden=hp["head_hidden"])
 
 
-"""
-to_tensors(data, split): converts one split to the (theta tensor [N, k] (scaled), [feature tensor [N, f] per modality])
-format used by training.
-"""
 def to_tensors(data, split):
+    """to_tensors(data, split): converts one split to the (theta tensor [N, k] (scaled), [feature tensor [N, f] per modality])
+    format used by training."""
     u = np.asarray(data["u"][split], dtype=np.float32)
     u = u[:, None] if u.ndim == 1 else u
     return (torch.from_numpy(u), [torch.from_numpy(x) for x in data["X"][split]])
 
 
-"""
-fit_nre(cfg, data, hp, device, seed, verbose): builds and trains one ratio estimator on the training split,
-early-stopping on the validation split. Returns (model, history).
-"""
 def fit_nre(cfg, data, hp, device="cpu", seed=0, verbose=True):
+    """fit_nre(cfg, data, hp, device, seed, verbose): builds and trains one ratio estimator on the training split,
+    early-stopping on the validation split. Returns (model, history)."""
     torch.manual_seed(seed)
     model = build_model(data, hp)
     history = train_nre(model, to_tensors(data, "train"), to_tensors(data, "val"), hp, device, seed, verbose)
     return model, history
 
 
-"""
-posterior_for_split(model, data, split, cfg, device, seed, max_n): grid posterior for every simulation of a split
-(only the first max_n simulations if max_n is given, to save time).
-One parameter: inference.n_grid points in [0, 1]. k parameters: inference.n_grid_per_dim points per parameter (n^k grid).
-Uniform prior, so posterior = softmax(logits) over the grid. Draws inference.n_posterior_samples samples per simulation,
-converts them to original units and scores every parameter (summarize_multi).
-Returns (metrics, extras): metrics = {name: {...}, "mean": {...}}; extras = {name: {...}} plus
-"samples" [M, S, k], "theta_true" [M, k], "axis" (grid axis in original units per parameter: list of k arrays),
-"marginals" (list of k arrays [M, n], 1D marginal posterior of each parameter on its axis).
-"""
 def posterior_for_split(model, data, split, cfg, device="cpu", seed=0, max_n=None):
+    """posterior_for_split(model, data, split, cfg, device, seed, max_n): grid posterior for every simulation of a split
+    (only the first max_n simulations if max_n is given, to save time).
+    One parameter: inference.n_grid points in [0, 1]. k parameters: inference.n_grid_per_dim points per parameter (n^k grid).
+    Uniform prior, so posterior = softmax(logits) over the grid. Draws inference.n_posterior_samples samples per simulation,
+    converts them to original units and scores every parameter (summarize_multi).
+    Returns (metrics, extras): metrics = {name: {...}, "mean": {...}}; extras = {name: {...}} plus
+    "samples" [M, S, k], "theta_true" [M, k], "axis" (grid axis in original units per parameter: list of k arrays),
+    "marginals" (list of k arrays [M, n], 1D marginal posterior of each parameter on its axis)."""
     names = data["names"]
     sl = slice(None) if max_n is None else slice(0, int(max_n))
     k = len(names)

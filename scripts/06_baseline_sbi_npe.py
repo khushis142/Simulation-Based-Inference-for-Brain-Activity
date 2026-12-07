@@ -19,12 +19,10 @@ from src.eval.metrics import summarize_multi
 from src.eval.io import save_method
 
 
-"""
-train_npe(u, X, cfg): trains sbi NPE on scaled parameters u [N, k] and features X [N, f] (CPU).
-With k = 1 a useless random second parameter is added (some sbi flows need at least 2 dimensions); it is dropped later.
-Returns (posterior object, padded flag).
-"""
 def train_npe(u, X, cfg):
+    """train_npe(u, X, cfg): trains sbi NPE on scaled parameters u [N, k] and features X [N, f] (CPU).
+    With k = 1 a useless random second parameter is added (some sbi flows need at least 2 dimensions); it is dropped later.
+    Returns (posterior object, padded flag)."""
     try:
         from sbi.inference import NPE
     except ImportError:
@@ -44,15 +42,13 @@ def train_npe(u, X, cfg):
     return inference.build_posterior(de), pad
 
 
-"""
-sample_npe(posterior, X, n_samples, k, chunk=100, max_rounds=50): draws n_samples posterior samples of the scaled
-parameters for every row of X. Same idea as sbi's own sampler (draw from the flow, keep only samples inside the prior
-box [0,1]^k = "leakage" rejection), but done here directly on the flow, 100 recordings at a time, with progress output.
-(sbi's sample_batched caps itself at 50 samples per draw and took > 45 min for 2000 x 2000 samples in 3 dimensions.)
-Recordings that still lack samples after max_rounds draws get their last in-box samples repeated (reported).
-Returns (samples [M, n_samples, k], mean leakage = fraction of flow samples outside the prior box).
-"""
 def sample_npe(posterior, X, n_samples, k, chunk=100, max_rounds=50):
+    """sample_npe(posterior, X, n_samples, k, chunk=100, max_rounds=50): draws n_samples posterior samples of the scaled
+    parameters for every row of X. Same idea as sbi's own sampler (draw from the flow, keep only samples inside the prior
+    box [0,1]^k = "leakage" rejection), but done here directly on the flow, 100 recordings at a time, with progress output.
+    (sbi's sample_batched caps itself at 50 samples per draw and took > 45 min for 2000 x 2000 samples in 3 dimensions.)
+    Recordings that still lack samples after max_rounds draws get their last in-box samples repeated (reported).
+    Returns (samples [M, n_samples, k], mean leakage = fraction of flow samples outside the prior box)."""
     est = posterior.posterior_estimator
     est.eval()
     dims = 2 if k == 1 else k                                   # k = 1 was padded with a dummy dimension

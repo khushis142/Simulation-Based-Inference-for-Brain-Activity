@@ -8,14 +8,16 @@ import numpy as np
 import torch
 
 
-"""
-logits_on_grid(model, theta_grid, xs, device, chunk): evaluates l(theta_k, x_m) for every grid point k and observation m.
-Input  theta_grid [K, d] tensor, xs list of tensors [M, f]. Output numpy array [M, K].
-Observations are processed in chunks to keep memory small. If the model can embed x separately (RatioNet), each
-observation is embedded ONCE and combined with all K grid embeddings (same result, much faster for a CNN encoder).
-"""
+# logits_on_grid(model, theta_grid, xs, device, chunk): evaluates l(theta_k, x_m) for every grid point k and observation m.
+# Input  theta_grid [K, d] tensor, xs list of tensors [M, f]. Output numpy array [M, K].
+# Observations are processed in chunks to keep memory small. If the model can embed x separately (RatioNet), each
+# observation is embedded ONCE and combined with all K grid embeddings (same result, much faster for a CNN encoder).
 @torch.no_grad()
 def logits_on_grid(model, theta_grid, xs, device="cpu", chunk=None):
+    """logits_on_grid(model, theta_grid, xs, device, chunk): evaluates l(theta_k, x_m) for every grid point k and observation m.
+    Input  theta_grid [K, d] tensor, xs list of tensors [M, f]. Output numpy array [M, K].
+    Observations are processed in chunks to keep memory small. If the model can embed x separately (RatioNet), each
+    observation is embedded ONCE and combined with all K grid embeddings (same result, much faster for a CNN encoder)."""
     device = torch.device(device)
     model.to(device).eval()
     theta_grid = theta_grid.to(device)
@@ -39,11 +41,9 @@ def logits_on_grid(model, theta_grid, xs, device="cpu", chunk=None):
     return np.concatenate(out, axis=0)
 
 
-"""
-posterior_from_logits(logits, log_prior): turns logits [M, K] into probabilities [M, K] that sum to 1 over the grid:
-softmax(logits + log_prior). log_prior is an array [K] (None = uniform prior). Done in float64 for stability.
-"""
 def posterior_from_logits(logits, log_prior=None):
+    """posterior_from_logits(logits, log_prior): turns logits [M, K] into probabilities [M, K] that sum to 1 over the grid:
+    softmax(logits + log_prior). log_prior is an array [K] (None = uniform prior). Done in float64 for stability."""
     z = np.asarray(logits, dtype=np.float64)
     if log_prior is not None:
         z = z + np.asarray(log_prior, dtype=np.float64)[None, :]
@@ -52,12 +52,10 @@ def posterior_from_logits(logits, log_prior=None):
     return p / p.sum(axis=1, keepdims=True)
 
 
-"""
-sample_from_grid(probs, grid, n_samples, seed): draws samples from grid posteriors by inverse-CDF sampling.
-Each sample is a grid point plus uniform jitter of half a grid step, clipped to the grid range.
-Input probs [M, K], grid [K] (1D). Output samples [M, n_samples].
-"""
 def sample_from_grid(probs, grid, n_samples, seed=0):
+    """sample_from_grid(probs, grid, n_samples, seed): draws samples from grid posteriors by inverse-CDF sampling.
+    Each sample is a grid point plus uniform jitter of half a grid step, clipped to the grid range.
+    Input probs [M, K], grid [K] (1D). Output samples [M, n_samples]."""
     rng = np.random.default_rng(seed)
     grid = np.asarray(grid, dtype=np.float64)
     h = grid[1] - grid[0]
@@ -70,22 +68,18 @@ def sample_from_grid(probs, grid, n_samples, seed=0):
     return out
 
 
-"""
-make_grid(k, n): regular grid over the unit cube [0, 1]^k with n points per parameter.
-Returns (axis [n], points [n^k, k]); points are ordered like np.meshgrid(..., indexing="ij").
-"""
 def make_grid(k, n):
+    """make_grid(k, n): regular grid over the unit cube [0, 1]^k with n points per parameter.
+    Returns (axis [n], points [n^k, k]); points are ordered like np.meshgrid(..., indexing="ij")."""
     axis = np.linspace(0.0, 1.0, n)
     mesh = np.meshgrid(*([axis] * k), indexing="ij")
     return axis, np.stack([m.ravel() for m in mesh], axis=1)
 
 
-"""
-sample_from_grid_nd(probs, axis, k, n_samples, seed): posterior samples from grid posteriors over k parameters.
-Draws grid cells with their probabilities, then adds uniform jitter of half a grid step in every direction (clipped to [0, 1]).
-Input probs [M, n^k] (rows sum to 1), axis [n]. Output samples [M, n_samples, k] in scaled units [0, 1].
-"""
 def sample_from_grid_nd(probs, axis, k, n_samples, seed=0):
+    """sample_from_grid_nd(probs, axis, k, n_samples, seed): posterior samples from grid posteriors over k parameters.
+    Draws grid cells with their probabilities, then adds uniform jitter of half a grid step in every direction (clipped to [0, 1]).
+    Input probs [M, n^k] (rows sum to 1), axis [n]. Output samples [M, n_samples, k] in scaled units [0, 1]."""
     rng = np.random.default_rng(seed)
     n = len(axis)
     h = axis[1] - axis[0]
@@ -99,10 +93,8 @@ def sample_from_grid_nd(probs, axis, k, n_samples, seed=0):
     return out
 
 
-"""
-grid_marginals(probs, n, k): 1D marginal posterior of every parameter from a grid posterior.
-Input probs [M, n^k]. Output list of k arrays [M, n] (each row sums to 1).
-"""
 def grid_marginals(probs, n, k):
+    """grid_marginals(probs, n, k): 1D marginal posterior of every parameter from a grid posterior.
+    Input probs [M, n^k]. Output list of k arrays [M, n] (each row sums to 1)."""
     p = probs.reshape((probs.shape[0],) + (n,) * k)
     return [p.sum(axis=tuple(a + 1 for a in range(k) if a != j)) for j in range(k)]

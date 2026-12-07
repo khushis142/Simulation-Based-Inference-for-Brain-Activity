@@ -11,15 +11,13 @@ import torch.nn.functional as F
 from sklearn.metrics import roc_auc_score
 
 
-"""
-pair_loss(model, theta, xs, shift): computes the training loss for one mini-batch.
-Positives are (theta_i, x_i). Negatives are made by rolling theta by `shift` positions inside the batch
-(batch order is random, so this is a random re-pairing with j != i for 0 < shift < batch size).
-loss = BCE(logit_pos, 1) + BCE(logit_neg, 0). Returns the loss tensor.
-If the model can embed x separately (RatioNet), the data embedding is computed once and used for both pairs
-(identical result, about half the cost for a CNN encoder).
-"""
 def pair_loss(model, theta, xs, shift):
+    """pair_loss(model, theta, xs, shift): computes the training loss for one mini-batch.
+    Positives are (theta_i, x_i). Negatives are made by rolling theta by `shift` positions inside the batch
+    (batch order is random, so this is a random re-pairing with j != i for 0 < shift < batch size).
+    loss = BCE(logit_pos, 1) + BCE(logit_neg, 0). Returns the loss tensor.
+    If the model can embed x separately (RatioNet), the data embedding is computed once and used for both pairs
+    (identical result, about half the cost for a CNN encoder)."""
     if hasattr(model, "encode_x"):
         x_emb, t_emb = model.encode_x(xs), model.encode_theta(theta)
         l_pos = model.score(t_emb, x_emb)
@@ -31,15 +29,18 @@ def pair_loss(model, theta, xs, shift):
             + F.binary_cross_entropy_with_logits(l_neg, torch.zeros_like(l_neg)))
 
 
-"""
-evaluate_pairs(model, theta, xs, n_shifts, seed): measures the model on held-out data (no gradient).
-Negatives use n_shifts fixed random shifts so the number is stable between epochs.
-Returns a dict: loss (summed BCE, compare with 1.386), balancing (mean sigmoid(l) on positives +
-mean sigmoid(l) on negatives; should be about 1 at optimality), auc and accuracy (sanity checks only).
-Large inputs (raw signals) are embedded in chunks of `chunk` recordings to keep memory small.
-"""
+# evaluate_pairs(model, theta, xs, n_shifts, seed): measures the model on held-out data (no gradient).
+# Negatives use n_shifts fixed random shifts so the number is stable between epochs.
+# Returns a dict: loss (summed BCE, compare with 1.386), balancing (mean sigmoid(l) on positives +
+# mean sigmoid(l) on negatives; should be about 1 at optimality), auc and accuracy (sanity checks only).
+# Large inputs (raw signals) are embedded in chunks of `chunk` recordings to keep memory small.
 @torch.no_grad()
 def evaluate_pairs(model, theta, xs, n_shifts=5, seed=0, chunk=1024):
+    """evaluate_pairs(model, theta, xs, n_shifts=5, seed=0, chunk=1024): measures the model on held-out data (no gradient).
+    Negatives use n_shifts fixed random shifts so the number is stable between epochs.
+    Returns a dict: loss (summed BCE, compare with 1.386), balancing (mean sigmoid(l) on positives +
+    mean sigmoid(l) on negatives; should be about 1 at optimality), auc and accuracy (sanity checks only).
+    Large inputs (raw signals) are embedded in chunks of `chunk` recordings to keep memory small."""
     model.eval()
     n = theta.shape[0]
     g = torch.Generator().manual_seed(seed)
@@ -62,16 +63,14 @@ def evaluate_pairs(model, theta, xs, n_shifts=5, seed=0, chunk=1024):
             "accuracy": float(((s > 0) == (y > 0.5)).mean())}
 
 
-"""
-train_nre(model, train, val, hp, device, seed, verbose): the training loop.
-  train, val: tuples (theta [N, d] tensor, [x tensors [N, f_k]]).
-  hp: dict with lr, weight_decay, batch_size, max_epochs, patience.
-Each epoch: shuffle the training set, go through mini-batches, make negatives by rolling theta with a random shift,
-BCE loss, backpropagation (AdamW). After each epoch: evaluate on validation data. Early stopping: stop when the
-validation loss has not improved for `patience` epochs; the best weights are restored.
-Returns history = list of dicts (epoch, train_loss, val_loss, val_balancing, val_auc).
-"""
 def train_nre(model, train, val, hp, device="cpu", seed=0, verbose=True):
+    """train_nre(model, train, val, hp, device, seed, verbose): the training loop.
+    train, val: tuples (theta [N, d] tensor, [x tensors [N, f_k]]).
+    hp: dict with lr, weight_decay, batch_size, max_epochs, patience.
+    Each epoch: shuffle the training set, go through mini-batches, make negatives by rolling theta with a random shift,
+    BCE loss, backpropagation (AdamW). After each epoch: evaluate on validation data. Early stopping: stop when the
+    validation loss has not improved for `patience` epochs; the best weights are restored.
+    Returns history = list of dicts (epoch, train_loss, val_loss, val_balancing, val_auc)."""
     device = torch.device(device)
     model.to(device)
     th_tr, xs_tr = train[0].to(device), [x.to(device) for x in train[1]]

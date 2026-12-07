@@ -21,24 +21,22 @@ from src.nre.infer import logits_on_grid, posterior_from_logits
 from src.eval.plots import plot_training_curves, plot_toy_check
 
 
-"""
-ToyRatioNet: the toy network. Input: theta [B,1] and x [B,1] (given as xs=[x]). Output: one logit per pair.
-It concatenates (theta, x) and applies the MLP 2 -> 64 -> 64 -> 1.
-"""
 class ToyRatioNet(nn.Module):
+    """ToyRatioNet: the toy network. Input: theta [B,1] and x [B,1] (given as xs=[x]). Output: one logit per pair.
+    It concatenates (theta, x) and applies the MLP 2 -> 64 -> 64 -> 1."""
     def __init__(self):
+        """Initialize the small theta and observation encoders used in the toy NRE."""
         super().__init__()
         self.net = nn.Sequential(nn.Linear(2, 64), nn.GELU(), nn.Linear(64, 64), nn.GELU(), nn.Linear(64, 1))
 
     def forward(self, theta, xs):
+        """Return toy logits [B] for theta [B, 1] and x [B, 1] in xs=[x]."""
         return self.net(torch.cat([theta, xs[0]], dim=1)).squeeze(-1)
 
 
-"""
-grid_posterior_stats(model, x_value, grid): posterior of theta for one observed x on a grid, using the learned logits
-and the exact N(0,1) log prior. Returns (probabilities, mean, std).
-"""
 def grid_posterior_stats(model, x_value, grid):
+    """grid_posterior_stats(model, x_value, grid): posterior of theta for one observed x on a grid, using the learned logits
+    and the exact N(0,1) log prior. Returns (probabilities, mean, std)."""
     logits = logits_on_grid(model, torch.from_numpy(grid.astype(np.float32)).unsqueeze(1),
                             [torch.tensor([[float(x_value)]])], "cpu")
     p = posterior_from_logits(logits, log_prior=-0.5 * grid ** 2)[0]

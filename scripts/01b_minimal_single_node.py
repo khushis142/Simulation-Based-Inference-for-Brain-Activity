@@ -9,7 +9,8 @@ Two encoders are trained on the SAME simulations and scored on the SAME test set
   features : MLP on 10 summary features per sensor (Stage A)
   cnn      : Conv1D + LSTM on the raw 4 x 400 EEG, with Fourier features of P (Stage B, the milestone-1 architecture)
 Training/inference use the same code as the whole-brain pipeline (RatioNet, train_nre, grid posterior, metrics).
-Results: results/prototype/minimal_single_node/<encoder>/ and encoder_comparison.md
+Results: <paths.results>/minimal_single_node/<encoder>/ and
+<paths.results>/minimal_single_node/encoder_comparison.md.
 """
 import sys, os, json, argparse, pathlib, time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -35,12 +36,10 @@ from src.eval.plots import plot_calibration, plot_training_curves
 FEATURE_NAMES = ["mean", "std"] + [f"log_rel_{b}" for b in EEG_BANDS] + ["peak_hz", "acf_40ms", "acf_100ms"]
 
 
-"""
-simulate_eeg(P, mcfg, seed): simulates one Wilson-Cowan node for every value in P (batched) and returns the EEG
-[n, n_sensors, T] at mcfg["fs_hz"]: E(t) after the warm-up, times a fixed lead field (one gain per sensor), plus white
-sensor noise. The lead field gains are fixed (seed 0) so every simulation uses the same "head".
-"""
 def simulate_eeg(P, mcfg, seed):
+    """simulate_eeg(P, mcfg, seed): simulates one Wilson-Cowan node for every value in P (batched) and returns the EEG
+    [n, n_sensors, T] at mcfg["fs_hz"]: E(t) after the warm-up, times a fixed lead field (one gain per sensor), plus white
+    sensor noise. The lead field gains are fixed (seed 0) so every simulation uses the same "head"."""
     P = np.asarray(P, dtype=np.float32)
     theta = np.stack([np.zeros_like(P), P, np.full_like(P, mcfg["sigma"])], 1)
     every = int(round(1000 / mcfg["fs_hz"] / mcfg["dt_ms"]))
@@ -54,11 +53,9 @@ def simulate_eeg(P, mcfg, seed):
     return (eeg + mcfg["sensor_noise"] * rng.standard_normal(eeg.shape)).astype(np.float32)
 
 
-"""
-node_features(eeg, fs): 10 summary features (FEATURE_NAMES) for every sensor of every recording.
-Input [n, sensors, T]. Output [n, sensors * 10].
-"""
 def node_features(eeg, fs):
+    """node_features(eeg, fs): 10 summary features (FEATURE_NAMES) for every sensor of every recording.
+    Input [n, sensors, T]. Output [n, sensors * 10]."""
     n, S, T = eeg.shape
     x = eeg.reshape(n * S, T).astype(np.float64)
     f, p = welch(x - x.mean(1, keepdims=True), fs=fs, nperseg=min(int(2 * fs), T), axis=-1)
@@ -72,11 +69,9 @@ def node_features(eeg, fs):
     return F.reshape(n, S * F.shape[1]).astype(np.float32)
 
 
-"""
-build(encoder, mcfg, hp, n_feat): the network for one encoder type.
-features -> RatioNet with MLP encoders;  cnn -> Fourier theta encoder + ConvLSTMEncoder + head 128 -> 128 -> 128 -> 1.
-"""
 def build(encoder, mcfg, hp, n_feat):
+    """build(encoder, mcfg, hp, n_feat): the network for one encoder type.
+    features -> RatioNet with MLP encoders;  cnn -> Fourier theta encoder + ConvLSTMEncoder + head 128 -> 128 -> 128 -> 1."""
     if encoder == "features":
         return RatioNet(1, [n_feat], hp["emb_dim"], hp["theta_hidden"], hp["x_hidden"], hp["head_hidden"])
     return RatioNet(1, [], hp["emb_dim"], head_hidden=128, head_layers=2,
@@ -84,11 +79,9 @@ def build(encoder, mcfg, hp, n_feat):
                     x_encoders=[ConvLSTMEncoder(mcfg["n_sensors"], hp["emb_dim"])])
 
 
-"""
-run_encoder(encoder, inputs, P, split, cfg, out, P_obs, obs_inputs, device): trains one ratio estimator, scores it on
-the test set and on the example observations, saves figures and metrics. Returns a result row (dict).
-"""
 def run_encoder(encoder, inputs, P, split, cfg, out, P_obs, obs_inputs, device):
+    """run_encoder(encoder, inputs, P, split, cfg, out, P_obs, obs_inputs, device): trains one ratio estimator, scores it on
+    the test set and on the example observations, saves figures and metrics. Returns a result row (dict)."""
     mcfg = cfg["minimal"]
     lo, hi = mcfg["P_low"], mcfg["P_high"]
     hp = {**cfg["nre"], **mcfg["training"]}
@@ -131,7 +124,8 @@ def run_encoder(encoder, inputs, P, split, cfg, out, P_obs, obs_inputs, device):
     ax[0].set_ylabel("posterior density")
     fig.suptitle(f"Posteriors for new EEG recordings ({encoder} encoder)")
     fig.tight_layout(); fig.savefig(d / "example_posteriors.png", dpi=130); plt.close(fig)
-    plot_calibration(ex["pit"], ex["cov_levels"], ex["cov_values"], d / "calibration.png", f"P, {encoder}")
+    plot_calibration(ex["pit"], ex["cov_levels"], ex["cov_values"], d / "calibration.png", f"P, {encoder}",
+                     parameter_name="P")
     plot_training_curves(history, d / "training_curves.png")
     fig, ax = plt.subplots(figsize=(4.6, 4.4))
     ax.errorbar(ex["g_true"], ex["mean"], yerr=ex["std"], fmt="o", ms=2, alpha=0.3, elinewidth=0.5)

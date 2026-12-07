@@ -13,9 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
 from src.config import load_config
 
-"""
-STEPS: (number, script, what it does). Run in this order.
-"""
+# STEPS: (number, script, what it does). Run in this order.
 STEPS = [
     ("00", "scripts/00_check_setup.py", "libraries, device, speed test"),
     ("01", "scripts/01_toy_nre.py", "toy problem with exact answer: all checks must PASS"),

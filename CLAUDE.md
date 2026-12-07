@@ -24,9 +24,9 @@ EEG-only 20,000-simulation run; they are not results for this current joint conf
 | Handoff step | State | Where |
 |---|---|---|
 | 1 Setup | done (conda env, repo layout, config) | `environment.yml`, `configs/prototype.yaml`, `README.md` |
-| 2 Toy NRE | code written | `scripts/01_toy_nre.py` |
+| 2 Toy NRE | done; all six checks pass in the current run | `scripts/01_toy_nre.py` |
 | 3 Decisions (atlas, connectome, lead field) | **OPEN**. Prototype uses a SYNTHETIC placeholder connectome (68 regions) | `src/simulator/connectome.py` |
-| 4 Simulator | batched PyTorch Euler-Maruyama; fMRI and EEG captured from the same simulation | `src/simulator/wilson_cowan.py`, `scripts/02_check_simulator.py` |
+| 4 Simulator | 18-simulation joint fMRI/EEG check passed; VBI cross-check remains | `src/simulator/wilson_cowan.py`, `scripts/02_check_simulator.py` |
 | 5 Observation | fMRI Balloon-Windkessel; EEG projection uses a synthetic placeholder lead field | `src/observation/` |
 | 6 Features | fMRI features and EEG band-power features implemented | `src/features/` |
 | 7 Dataset | joint-modality generator checked; configured 2,000-simulation run pending | `scripts/03_make_dataset.py` |
