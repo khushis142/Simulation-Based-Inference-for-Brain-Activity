@@ -1,9 +1,11 @@
 """
-SCRIPT 07 - put the prototype results side by side (own NRE versus sbi NPE baseline). Run:  python scripts/07_compare_results.py
-Reads results/prototype/nre and results/prototype/npe (run scripts 04 and 06 first). Writes
-results/prototype/summary_table.md (copy it into your slides) and results/prototype/comparison.png.
+SCRIPT 07 - put the results side by side: own NRE versus the baselines (sbi NPE, rejection ABC).
+Run:  python scripts/07_compare_results.py
+Reads <results>/nre, <results>/npe and <results>/abc (run scripts 04, 06 and 06b first; a missing baseline is skipped).
+Writes <results>/summary_table.md (copy it into your slides) and <results>/comparison.png
+(rows = methods: recovery of every parameter; last row: coverage curves of every parameter for all methods).
 """
-import sys, os, json, pathlib
+import sys, os, pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); os.chdir(ROOT)
 
@@ -13,49 +15,62 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from src.config import load_config
+from src.eval.io import load_method
 
-
-"""
-load_method(folder): reads metrics.json and posterior_test.npz of one method. Returns (metrics dict, npz arrays).
-"""
-def load_method(folder):
-    m = json.load(open(os.path.join(folder, "metrics.json")))
-    z = np.load(os.path.join(folder, "posterior_test.npz"))
-    return m, z
+ROWS = [("RMSE (original units)", "rmse"), ("RMSE / prior std", "nrmse"), ("Contraction (posterior std / prior std)", "contraction"),
+        ("Coverage 50% (ideal 0.50)", "coverage_50"), ("Coverage 90% (ideal 0.90)", "coverage_90"),
+        ("CRPSS vs prior (higher is better)", "crpss")]
 
 
 if __name__ == "__main__":
     cfg = load_config()
     base = cfg["paths"]["results"]
-    nre_m, nre_z = load_method(os.path.join(base, "nre"))
-    npe_m, npe_z = load_method(os.path.join(base, "npe"))
-    a, b = nre_m["posterior_test"], npe_m["posterior_test"]
+    methods = {}
+    for name, sub in (("Own NRE", "nre"), ("sbi NPE", "npe"), ("Rejection ABC", "abc")):
+        r = load_method(os.path.join(base, sub))
+        if r is None:
+            print(f"(skipping {name}: no results in {os.path.join(base, sub)})")
+        else:
+            methods[name] = r
+    if "Own NRE" not in methods:
+        raise SystemExit("Run scripts/04_train_nre.py first.")
+    nre_m = methods["Own NRE"][0]
+    names = nre_m["names"]
+    mlist = list(methods)
 
-    rows = [("RMSE of posterior mean (G units, lower is better)", "rmse"),
-            ("Contraction = posterior std / prior std (lower = sharper)", "contraction"),
-            ("Coverage of 50% interval (ideal 0.50)", "coverage_50"),
-            ("Coverage of 90% interval (ideal 0.90)", "coverage_90"),
-            ("Rank-uniformity distance, KS (lower is better)", "pit_ks")]
-    lines = ["| Metric (test set) | Own NRE | sbi NPE (baseline) |", "|---|---|---|"]
-    for label, key in rows:
-        lines.append(f"| {label} | {a[key]:.3f} | {b[key]:.3f} |")
-    lines.append(f"| Balancing sum of NRE (ideal 1) | {nre_m['test_pairs']['balancing']:.3f} | n/a |")
-    lines.append(f"| Test loss of NRE (chance 1.386) | {nre_m['test_pairs']['loss']:.3f} | n/a |")
+    lines = [f"Parameters: {', '.join(names)}. Data: {' + '.join(nre_m.get('modalities', []))}. "
+             f"Same {len(methods['Own NRE'][1]['theta_true'])} test simulations for every method.", ""]
+    for n in names:
+        lines += [f"**{n}**", "", "| Metric | " + " | ".join(mlist) + " |", "|---|" + "---|" * len(mlist)]
+        for label, key in ROWS:
+            lines.append(f"| {label} | " + " | ".join(f"{methods[m][0]['posterior_test'][n][key]:.3f}" for m in mlist) + " |")
+        lines.append("")
+    lines += ["**Average over parameters (scale-free numbers)**", "", "| Metric | " + " | ".join(mlist) + " |", "|---|" + "---|" * len(mlist)]
+    for label, key in ROWS[1:]:
+        lines.append(f"| {label} | " + " | ".join(f"{methods[m][0]['posterior_test']['mean'][key]:.3f}" for m in mlist) + " |")
+    lines.append("| Training time (s) | " + " | ".join(f"{methods[m][0].get('train_seconds', float('nan')):.0f}" for m in mlist) + " |")
+    lines.append("| Time to get all test posteriors (s) | " + " | ".join(f"{methods[m][0].get('inference_seconds', float('nan')):.0f}" for m in mlist) + " |")
+    lines.append(f"| Balancing sum of NRE (ideal 1) | {nre_m['test_pairs']['balancing']:.3f} |" + " n/a |" * (len(mlist) - 1))
+    lines.append(f"| Test loss of NRE (chance 1.386) | {nre_m['test_pairs']['loss']:.3f} |" + " n/a |" * (len(mlist) - 1))
     table = "\n".join(lines)
     print(table)
     out = pathlib.Path(base)
     (out / "summary_table.md").write_text(table + "\n")
 
-    fig, ax = plt.subplots(1, 3, figsize=(14, 4.2))
-    for name, z in (("Own NRE", nre_z), ("sbi NPE", npe_z)):
-        ax[0 if name == "Own NRE" else 1].errorbar(z["g_true"], z["mean"], yerr=z["std"], fmt="o", ms=3, alpha=0.5, elinewidth=0.6)
-        ax[0 if name == "Own NRE" else 1].plot([0, 1], [0, 1], "k--")
-        ax[0 if name == "Own NRE" else 1].set(title=f"{name}: recovery of G", xlabel="true G", ylabel="posterior mean")
-    ax[2].plot(nre_z["cov_levels"], nre_z["cov_values"], "o-", label="Own NRE")
-    ax[2].plot(npe_z["cov_levels"], npe_z["cov_values"], "s-", label="sbi NPE")
-    ax[2].plot([0, 1], [0, 1], "k--")
-    ax[2].set(title="Coverage curve (diagonal = calibrated)", xlabel="credible level", ylabel="observed coverage")
-    ax[2].legend()
+    k, R = len(names), len(mlist)
+    fig, ax = plt.subplots(R + 1, k, figsize=(4.0 * k, 3.6 * (R + 1)), squeeze=False)
+    for i, m in enumerate(mlist):
+        z = methods[m][1]
+        for j, n in enumerate(names):
+            t = z["theta_true"][:, j]
+            ax[i, j].errorbar(t, z[f"mean_{n}"], yerr=z[f"std_{n}"], fmt="o", ms=2, alpha=0.3, elinewidth=0.4)
+            ax[i, j].plot([t.min(), t.max()], [t.min(), t.max()], "k--")
+            ax[i, j].set(title=f"{m}: {n}", xlabel=f"true {n}", ylabel="posterior mean")
+            ax[R, j].plot(z[f"cov_levels_{n}"], z[f"cov_values_{n}"], "o-", ms=3, label=m)
+    for j, n in enumerate(names):
+        ax[R, j].plot([0, 1], [0, 1], "k--")
+        ax[R, j].set(title=f"Coverage: {n} (diagonal = calibrated)", xlabel="credible level", ylabel="observed coverage")
+        ax[R, j].legend(fontsize=7)
     fig.tight_layout()
-    fig.savefig(out / "comparison.png", dpi=130)
+    fig.savefig(out / "comparison.png", dpi=120)
     print(f"\nSaved {out / 'summary_table.md'} and {out / 'comparison.png'}")
