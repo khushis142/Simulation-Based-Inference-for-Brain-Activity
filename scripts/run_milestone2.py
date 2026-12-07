@@ -20,14 +20,14 @@ STEPS = [
     ("00", "scripts/00_check_setup.py", "libraries, device, speed test"),
     ("01", "scripts/01_toy_nre.py", "toy problem with exact answer: all checks must PASS"),
     ("01b", "scripts/01b_minimal_single_node.py", "milestone-1 setup: one node, P, 50k sims, MLP vs Conv1D+LSTM (20-40 min; --skip 01b to save time)"),
-    ("02", "scripts/02_check_simulator.py", "whole-brain simulator + EEG: sweep G, P, sigma one at a time (18 brains)"),
-    ("03", "scripts/03_make_dataset.py", "20000 EEG simulations, theta = (G, P, sigma) -> data/*.h5 (about 20-25 min)"),
-    ("04", "scripts/04_train_nre.py", "train + test own NRE for (G, P, sigma) from EEG"),
+    ("02", "scripts/02_check_simulator.py", "whole-brain simulator + enabled observation modalities: sweep G, P, sigma"),
+    ("03", "scripts/03_make_dataset.py", "configured joint fMRI + EEG dataset, theta = (G, P, sigma) -> data/*.h5"),
+    ("04", "scripts/04_train_nre.py", "train + test own NRE for (G, P, sigma) using configured modalities"),
     ("05", "scripts/05_hyperparameter_sample.py", "hyperparameter sample, scored on validation"),
     ("06", "scripts/06_baseline_sbi_npe.py", "baseline: sbi NPE (needs: pip install sbi)"),
     ("06b", "scripts/06b_baseline_abc.py", "baseline: rejection ABC"),
     ("07", "scripts/07_compare_results.py", "comparison table NRE vs baselines"),
-    ("08", "scripts/08_modality_and_budget.py", "simulation budget (and fMRI vs EEG if fMRI is enabled)"),
+    ("08", "scripts/08_modality_and_budget.py", "simulation budget and fMRI-only / EEG-only / joint comparison"),
 ]
 
 if __name__ == "__main__":

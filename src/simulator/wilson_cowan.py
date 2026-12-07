@@ -28,11 +28,26 @@ Output E: float32 tensor [B, N, T] with T = n_steps // save_every, the excitator
 Optional FAST window for EEG (fast_every > 0): from step fast_start on, for fast_steps steps, E is ALSO saved as averages
 over fast_every steps (e.g. 2 steps of 2 ms = 4 ms = 250 Hz). Then the output is a tuple (E, E_fast) with
 E_fast [B, N, fast_steps // fast_every]. fMRI (slow E) and EEG (fast E) therefore come from the SAME simulated brain.
+Optional recording: record_every, record_start_step, and record_n capture point samples of E during one window,
+while the ordinary averaged output is still collected. When record_every is set, returns (E, E_recording).
 Details: noise is drawn in chunks for speed; initial E and I are small random numbers; the generator seed makes it repeatable.
 """
 @torch.no_grad()
 def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="cpu",
-                init_scale=0.1, noise_chunk=500, fast_every=0, fast_start=0, fast_steps=0):
+                init_scale=0.1, noise_chunk=500, fast_every=0, fast_start=0, fast_steps=0,
+                record_every=None, record_start_step=0, record_n=None):
+    if save_every < 1:
+        raise ValueError("save_every must be a positive number of steps")
+    if n_steps < 1 or dt <= 0 or noise_chunk < 1:
+        raise ValueError("n_steps, dt, and noise_chunk must be positive")
+    if record_every is not None and record_every < 1:
+        raise ValueError("record_every must be a positive number of steps")
+    if record_start_step < 0 or (record_n is not None and record_n < 1):
+        raise ValueError("record_start_step must be non-negative and record_n must be positive")
+    if fast_every < 0 or fast_start < 0 or fast_steps < 0:
+        raise ValueError("fast EEG recording settings must be non-negative")
+    if record_every is not None and fast_every:
+        raise ValueError("choose either averaged fast capture or point recording, not both")
     c = {**WC_DEFAULTS, **(consts or {})}
     device = torch.device(device)
     theta = torch.as_tensor(np.asarray(theta), dtype=torch.float32, device=device)
@@ -53,9 +68,11 @@ def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="
     saved = []
     fast = fast_every > 0
     if fast:
-        assert fast_start + fast_steps <= n_steps, "EEG window must lie inside the simulation"
+        if fast_start + fast_steps > n_steps or fast_steps % fast_every:
+            raise ValueError("EEG window must fit inside the simulation and align with fast_every")
         acc_f = torch.zeros(B, N, device=device)
         saved_f = []
+    recorded = []
     noise = None
     for t in range(n_steps):
         if t % noise_chunk == 0:
@@ -76,10 +93,19 @@ def simulate_wc(theta, C, n_steps, dt, save_every, consts=None, seed=0, device="
             if (t - fast_start + 1) % fast_every == 0:
                 saved_f.append(acc_f / fast_every)
                 acc_f = torch.zeros(B, N, device=device)
+        step = t + 1
+        if record_every is not None and step >= record_start_step and (step - record_start_step) % record_every == 0:
+            if record_n is None or len(recorded) < record_n:
+                recorded.append(E)
     E_slow = torch.stack(saved, dim=-1).cpu()
     if fast:
-        return E_slow, torch.stack(saved_f, dim=-1).cpu()
-    return E_slow
+        fast_output = torch.stack(saved_f, dim=-1).cpu()
+        return E_slow, fast_output
+    if record_every is None:
+        return E_slow
+    if record_n is not None and len(recorded) != record_n:
+        raise ValueError(f"recorded {len(recorded)} EEG samples, expected {record_n}")
+    return E_slow, torch.stack(recorded, dim=-1).cpu()
 
 
 """

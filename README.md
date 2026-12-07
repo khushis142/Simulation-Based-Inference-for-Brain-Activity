@@ -6,9 +6,10 @@ University deep learning lab course project (3 months). Simulation-based inferen
 recover its parameters with calibrated uncertainty? Does adding EEG to fMRI make the posterior sharper (while staying calibrated)?
 Can the trained estimator be applied to real resting-state recordings (MPI-LEMON)?
 
-> Status: the **milestone-2 prototype** (whole brain observed by **EEG**, three parameters **G, P, sigma** inferred together,
-> 20,000 simulations) is implemented and has been run end to end. fMRI is implemented but switched off until milestone 3.
-> Step-by-step milestone-2 guide (what to run, team split, slides): `docs/milestone2_guide.md`. See also [Roadmap and status](#roadmap-and-status).
+> Status: this branch preserves the milestone-1 joint fMRI + EEG pipeline and adds milestone-2 three-parameter NRE,
+> sbi NPE / rejection ABC baselines, and budget/modality experiments. The current config is joint fMRI + EEG with 2,000
+> simulations. The 20,000-simulation results in the milestone-2 guide are from the earlier EEG-only configuration;
+> they are not results for this joint setup. The joint dataset run and its calibration checks remain pending.
 > Full planning document: `docs/sbi_brain_project_handoff.md`. Project notes for Claude: `CLAUDE.md`.
 
 ---
@@ -24,7 +25,7 @@ recording, and how sure are we?" Training happens once (amortized); every new re
 | | |
 |---|---|
 | Task | Binary classification: "does this theta belong to this recording x?" |
-| Input | a pair (theta, x). theta = Wilson-Cowan parameters (G, P, sigma), x = EEG features (fMRI features in milestone 3) |
+| Input | a pair (theta, x). theta = Wilson-Cowan parameters, x = fMRI and/or EEG features |
 | Output | one logit l(theta, x) |
 | Positive pairs (label 1) | (theta_i, x_i): parameters and data of the same simulation |
 | Negative pairs (label 0) | (theta_j, x_i), j != i: parameters shuffled inside the mini-batch |
@@ -46,24 +47,21 @@ mean sigmoid(l) on shuffled pairs should be about 1 (0.95 to 1.05).
 ## 3. Network (roadmap Section 5)
 
 ```
-theta (3 values in [0,1]) --> [theta-encoder MLP] --> 64 --+
-EEG features (310)        --> [EEG encoder MLP]   --> 64 --+--> concat --> [final MLP] --> 1 logit
-fMRI features (milestone 3) --> [fMRI encoder MLP] --> 64 --+
+theta (scaled to [0,1]) --> [theta-encoder MLP]   --> 64 --+
+fMRI features           --> [fMRI encoder MLP]    --> 64 --+--> concat --> [final MLP] --> 1 logit
+EEG features            --> [EEG encoder MLP]     --> 64 --+
 ```
-Stage A (now): MLP encoders on hand-made summary features. Stage B (later): 1D-CNN encoders on raw BOLD/EEG.
+Stage A (current): MLP encoders on hand-made summary features. The model also includes a Conv1D+LSTM encoder for
+raw EEG experiments.
 
 ## 4. Simulation pipeline
 
 1. Wilson-Cowan whole-brain model, own PyTorch implementation (Euler-Maruyama, many parameter sets at once).
 2. fMRI: Balloon-Windkessel model, sampled at TR, band-pass 0.01-0.1 Hz, z-score per region.
-3. EEG: a 20 s window of the same simulation recorded at 250 Hz, lead field (62 channels, synthetic placeholder) times
-   neural activity, 10% sensor noise, average reference.
-4. Features: fMRI = functional connectivity (FC) reduced by PCA + 4 scalars (`src/features/fmri_features.py`);
-   EEG = log relative band power, 62 channels x 5 bands (`src/features/eeg_features.py`). All features are scale-free.
-5. Parameters: G (global coupling) ~ U(0, 1), P (external drive) ~ U(0.5, 2), sigma (noise) ~ U(0.2, 0.8), all inferred
-   together (`prior.infer` in the config; a parameter left out is fixed). Posterior on a 40 x 40 x 40 grid.
-   `fmri.enabled` / `eeg.enabled` switch the observation models; `features.modalities` (or `--modalities`) chooses which
-   data the estimator sees.
+3. EEG: sample a short, high-rate window from the same neural simulation, project through the configured lead field,
+   and add sensor noise. The default lead field is synthetic and is not suitable for real-data claims.
+4. Features: fMRI FC reduced by PCA plus scalar summaries; EEG log-relative band power per sensor (see `src/features/`).
+5. Parameters: G (global coupling), P (external drive), sigma (noise). The configured prototype infers all three.
 
 ## 5. Repository structure
 
@@ -76,7 +74,7 @@ src/
   forward.py                theta -> simulator -> EEG (+ fMRI if enabled) -> features (used by scripts 02 and 03)
   pipeline.py               shared data preparation + training + posterior scoring
   simulator/                Wilson-Cowan simulator, connectome, time settings
-  observation/              fMRI (Balloon-Windkessel), EEG (lead field)
+  observation/              fMRI Balloon-Windkessel and EEG lead-field projection
   features/                 fMRI and EEG features, PCA/scaler preprocessing
   nre/                      network, training loop, grid inference
   baselines/                rejection ABC (sbi NPE is in script 06)
@@ -116,18 +114,20 @@ One command runs everything in order and stops at the first error (logs in `resu
 ```bash
 python scripts/00_check_setup.py          # libraries, device, speed test
 python scripts/01_toy_nre.py              # Step 2: toy problem with a known answer. All checks must say PASS
-python scripts/01b_minimal_single_node.py # milestone-1 minimal example: one node, parameter P (about 7 min)
-python scripts/02_check_simulator.py      # Steps 4-6: sweep G, P, sigma one at a time (18 brains); look at the figures
-python scripts/03_make_dataset.py         # Step 7: 20,000 EEG simulations -> data/*.h5 (about 20 min; can be stopped and restarted)
-python scripts/04_train_nre.py            # Steps 8-9: train + test our NRE for (G, P, sigma); corner plots
+python scripts/02_check_simulator.py      # Steps 4-6: sweep all three parameters on 18 brains; inspect both modalities
+python scripts/03_make_dataset.py         # Step 7: 2000 joint fMRI + EEG simulations -> data/*.h5 (can be stopped and restarted)
+python scripts/04_train_nre.py            # Step 8: train + test our NRE
 python scripts/05_hyperparameter_sample.py  # small hyperparameter sample, scored on validation data
 python scripts/06_baseline_sbi_npe.py     # baseline: sbi NPE on the same data
 python scripts/06b_baseline_abc.py        # baseline: rejection ABC on the same data
 python scripts/07_compare_results.py      # table + figure: own NRE versus both baselines
-python scripts/08_modality_and_budget.py  # experiments: 1000 ... 16000 training simulations (+ fMRI vs EEG if fMRI is on)
+python scripts/08_modality_and_budget.py  # budget experiment; compare fMRI / EEG / both on the same joint dataset
 ```
-Outputs are written to `results/milestone2/` (figures, `metrics.json`, `summary_table.md`). Results and timings:
-`docs/milestone2_guide.md`. Script 06 needs `sbi`; on Windows it ran in a separate virtual environment.
+The configured dataset contains both modalities. NRE, NPE, and ABC outputs are stored under
+`results/milestone2/{nre,npe,abc}/`; comparison outputs are in `results/milestone2/`.
+Use `--modalities fmri` or `--modalities eeg` with scripts 04–07 to run a single-modality comparison from the same
+dataset. Script 03 is resumable, but use a new `paths.dataset` when changing simulator, prior, or modality settings.
+Start with the configured 2,000 simulations and benchmark generation time before increasing the dataset.
 
 ## 8. Roadmap and status
 
@@ -136,25 +136,26 @@ Outputs are written to `results/milestone2/` (figures, `metrics.json`, `summary_
 | 1 | Setup, repo | prototype done |
 | 2 | Toy NRE | done, all checks PASS (`01_toy_nre.py`) |
 | 3 | Decisions: atlas, connectome, lead field | **open** (synthetic placeholder connectome in use) |
-| 4 | Wilson-Cowan simulator | done and run; cross-check against VBI still to do |
-| 5 | Observation models | fMRI done (off until milestone 3); EEG done with a placeholder lead field |
-| 6 | Features | fMRI and EEG done |
-| 7 | Dataset | 20,000 EEG simulations with (G, P, sigma) done (19 min, 0% failed) |
-| 8 | NRE v1 | done and run (first G only with fMRI + EEG, now 3 parameters with EEG) |
-| 9 | Three parameters (G, P, sigma) | done with EEG: CRPSS 0.71 / 0.77 / 0.77, calibrated; G-P trade-off found |
-| 10 | fMRI only / EEG only / both | first version done for G only; milestone 3 for 3 parameters |
+| 4 | Wilson-Cowan simulator | 12-simulation joint fMRI/EEG check passed; cross-check against VBI still to do |
+| 5 | Observation models | fMRI and synthetic-lead-field EEG implemented; real lead field open |
+| 6 | Features | fMRI and EEG summary features implemented |
+| 7 | Dataset | joint fMRI + EEG generator retained; current 2,000-simulation run pending |
+| 8 | NRE | three-parameter and multi-modality code implemented; joint run and calibration pending |
+| 9 | Three parameters (G, P, sigma) | 3D grid inference implemented; EEG-only milestone-2 results exist; validate jointly |
+| 10 | fMRI only / EEG only / both | all three modes supported; run the comparison on the same joint dataset |
 | 11 | Learned CNN encoders (Stage B) | open (GPU recommended) |
-| 12 | Baselines | sbi NPE and rejection ABC done; optional VBI inference open |
+| 12 | Baselines | multi-parameter sbi NPE and rejection ABC implemented; joint-modality benchmark pending |
 | 13 | Real data (MPI-LEMON) | open |
 | 14 | Optional extras (own MCMC, second model) | open |
 | 15 | Report and final presentation | open |
 
-Minimum deliverable if time is short: Steps 2, 4, 8, 9 and an fMRI-only real-data result.
+Minimum deliverable if time is short: Steps 2, 4, 8 and 9 on simulated data; real-data work still requires the final atlas,
+connectome, and MNE-derived lead field.
 
 ## 9. Evaluation
 
 Training health (validation BCE below 1.386), optimality (balancing sum), recovery (RMSE of the posterior mean), contraction
-(posterior std / prior std), calibration (coverage of 50% / 90% intervals, rank histogram), EEG benefit table, baseline comparison,
+(posterior std / prior std), calibration (coverage of 50% / 90% intervals, rank histogram), modality comparison, baseline comparison,
 and for real data a posterior predictive check. Calibration is the most important result.
 
 ## 10. Data and tools

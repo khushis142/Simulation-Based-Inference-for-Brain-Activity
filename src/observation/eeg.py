@@ -1,65 +1,86 @@
 """
-FILE PURPOSE: EEG observation model (roadmap Step 5, EEG part): turns fast neural activity E(t) of all regions into
-scalp EEG with a lead field matrix L (channels x regions):  EEG(t) = L @ E(t) + sensor noise, then average reference.
-Prototype: a SYNTHETIC placeholder lead field is used unless a real matrix file is given in the config.
-Roadmap Step 3 (decide atlas with the mentor) + MNE-Python (template head, 62-channel LEMON layout) replaces it.
+FILE PURPOSE: projects whole-brain excitatory activity to EEG sensors and adds sensor noise.
+The synthetic lead field is only a pipeline placeholder; replace it with an MNE-derived field before real-data work.
 """
-import os
+from pathlib import Path
+
 import numpy as np
 
 
 """
-make_synthetic_leadfield(n_channels, n_regions, seed): builds a fake but plausible lead field.
-Electrodes are random points on the upper half of a unit sphere (the scalp); regions are random points inside it
-(radius 0.35-0.7, the "cortex"). The gain from region j to electrode c falls with distance, 1 / dist^2, so every
-electrode mostly sees the regions below it. Columns are re-referenced to the channel average and the matrix is
-divided by its largest absolute value. Returns float array [n_channels, n_regions].
+make_synthetic_leadfield(n_channels, n_regions, seed): creates a deterministic, geometry-based placeholder lead field.
+Returns a row-normalized matrix [n_channels, n_regions]; it is for pipeline tests, not physiological conclusions.
 """
 def make_synthetic_leadfield(n_channels=62, n_regions=68, seed=0):
+    if n_channels < 1 or n_regions < 1:
+        raise ValueError("n_channels and n_regions must be positive")
     rng = np.random.default_rng(seed)
-    el = rng.normal(size=(n_channels, 3))
-    el[:, 2] = np.abs(el[:, 2])
-    el /= np.linalg.norm(el, axis=1, keepdims=True)
-    src = rng.normal(size=(n_regions, 3))
-    src = src / np.linalg.norm(src, axis=1, keepdims=True) * rng.uniform(0.35, 0.7, size=(n_regions, 1))
-    dist = np.linalg.norm(el[:, None, :] - src[None, :, :], axis=-1)
-    L = 1.0 / dist ** 2
-    L -= L.mean(axis=0, keepdims=True)
-    return L / np.abs(L).max()
+    electrodes = rng.normal(size=(n_channels, 3))
+    electrodes[:, 2] = np.abs(electrodes[:, 2])
+    electrodes /= np.linalg.norm(electrodes, axis=1, keepdims=True).clip(min=1e-12)
+    sources = rng.normal(size=(n_regions, 3))
+    sources /= np.linalg.norm(sources, axis=1, keepdims=True).clip(min=1e-12)
+    sources *= rng.uniform(0.35, 0.7, size=(n_regions, 1))
+    distances = np.linalg.norm(electrodes[:, None, :] - sources[None, :, :], axis=-1)
+    leadfield = 1.0 / np.maximum(distances, 1e-6) ** 2
+    leadfield -= leadfield.mean(axis=0, keepdims=True)
+    leadfield /= np.linalg.norm(leadfield, axis=1, keepdims=True).clip(min=1e-12)
+    return leadfield.astype(np.float32)
 
 
 """
-load_leadfield(cfg, n_regions): returns the lead field L [channels, regions] as float32.
-If cfg["eeg"]["leadfield_path"] points to a .npy or .csv file, that matrix is used (its number of columns must equal the
-number of connectome regions). Otherwise the synthetic placeholder is used and a warning is printed.
+load_leadfield(cfg, n_regions): loads a configured .npy/.csv lead field or creates the synthetic placeholder.
+The result must be finite and have shape [eeg.n_channels, n_regions].
 """
 def load_leadfield(cfg, n_regions):
-    e = cfg["eeg"]
-    path = e.get("leadfield_path")
-    if path and os.path.exists(path):
-        L = np.load(path) if path.endswith(".npy") else np.loadtxt(path, delimiter=",")
-        assert L.ndim == 2 and L.shape[1] == n_regions, f"lead field must be channels x {n_regions} regions"
-        print(f"[leadfield] loaded {path}, shape {L.shape}")
-    else:
-        print(f"WARNING: using a SYNTHETIC placeholder lead field ({e['n_channels']} channels). "
+    eeg = cfg["eeg"]
+    path = eeg.get("leadfield_path")
+    if path is None:
+        print(f"WARNING: using a SYNTHETIC placeholder lead field ({eeg['n_channels']} channels). "
               "Replace it in roadmap Step 3 (eeg.leadfield_path).")
-        L = make_synthetic_leadfield(e["n_channels"], n_regions, e.get("leadfield_seed", 0))
-    return L.astype(np.float32)
+        leadfield = make_synthetic_leadfield(eeg["n_channels"], n_regions, eeg.get("leadfield_seed", 0))
+    else:
+        path = Path(path)
+        if not path.is_file():
+            raise FileNotFoundError(f"configured EEG lead field does not exist: {path}")
+        if path.suffix.lower() == ".npy":
+            leadfield = np.load(path).astype(np.float32)
+        elif path.suffix.lower() == ".csv":
+            leadfield = np.loadtxt(path, delimiter=",", dtype=np.float32)
+        else:
+            raise ValueError("EEG lead field must be a .npy or .csv file")
+    expected = (eeg["n_channels"], n_regions)
+    if leadfield.shape != expected:
+        raise ValueError(f"EEG lead field has shape {leadfield.shape}; expected {expected}")
+    if not np.isfinite(leadfield).all():
+        raise ValueError("EEG lead field contains NaN or infinite values")
+    return leadfield.astype(np.float32, copy=False)
 
 
 """
-neural_to_eeg(E_fast, L, noise_rel, seed): full EEG observation model.
-Input  E_fast: tensor or array [B, N, T] fast neural activity.  L: lead field [C, N].
-       noise_rel: sensor noise std as a fraction of each channel's signal std (0.1 = 10%).
-Output numpy float32 [B, C, T]: EEG after adding white sensor noise and re-referencing to the average of all channels.
-The constant offset is removed per channel (EEG amplifiers do not record DC). Amplitude units are arbitrary; that is why
-all EEG features are scale-free (relative band power).
+neural_to_eeg(E_fast, L, noise_rel, seed): projects [batch, regions, time] activity through L [channels, regions],
+adds repeatable white sensor noise, removes channel offsets, and applies average reference.
 """
 def neural_to_eeg(E_fast, L, noise_rel=0.1, seed=0):
-    E = np.asarray(E_fast, dtype=np.float64)
-    eeg = np.einsum("cn,bnt->bct", np.asarray(L, dtype=np.float64), E)
+    E = np.asarray(E_fast, dtype=np.float32)
+    leadfield = np.asarray(L, dtype=np.float32)
+    if E.ndim != 3 or leadfield.ndim != 2 or E.shape[1] != leadfield.shape[1]:
+        raise ValueError("E_fast must be [batch, regions, time] and L [channels, regions]")
+    if noise_rel < 0:
+        raise ValueError("noise_rel must be non-negative")
+    if not np.isfinite(E).all() or not np.isfinite(leadfield).all():
+        raise ValueError("EEG inputs must contain only finite values")
+    eeg = np.einsum("cn,bnt->bct", leadfield, E, optimize=True)
     eeg -= eeg.mean(axis=-1, keepdims=True)
-    rng = np.random.default_rng(seed)
-    eeg += noise_rel * eeg.std(axis=-1, keepdims=True) * rng.standard_normal(eeg.shape)
+    if noise_rel:
+        noise = np.random.default_rng(seed).standard_normal(eeg.shape).astype(np.float32)
+        eeg += noise_rel * eeg.std(axis=-1, keepdims=True) * noise
     eeg -= eeg.mean(axis=1, keepdims=True)
-    return eeg.astype(np.float32)
+    return eeg.astype(np.float32, copy=False)
+
+
+"""
+project_to_sensors(E, leadfield, sensor_noise_rel, seed): compatibility name for the EEG sensor projection.
+"""
+def project_to_sensors(E, leadfield, sensor_noise_rel=0.1, seed=0):
+    return neural_to_eeg(E, leadfield, sensor_noise_rel, seed)

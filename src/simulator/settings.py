@@ -1,10 +1,8 @@
 """
 FILE PURPOSE: converts the time settings in the config (seconds, milliseconds) into the integer numbers the simulator needs.
-Two cases:
-  fMRI ON  (fmri.enabled: true):  simulate fmri.discard_s + n_tr * TR seconds (minutes of brain time, slow);
-                                  the EEG window starts after fmri.discard_s.
-  fMRI OFF (fmri.enabled: false): simulate only eeg.discard_s + eeg.window_s seconds (about 25 s, about 18x cheaper).
+The fMRI and EEG windows are captured from one simulation; EEG-only runs use the shorter EEG duration.
 """
+import numpy as np
 
 
 """
@@ -22,41 +20,73 @@ def eeg_enabled(cfg):
 
 
 """
-simulation_settings(cfg): number of Euler steps, how many steps are averaged per slow saved sample (simulator.save_dt_s),
-and the total simulated seconds (see the two cases above). Returns (n_steps, save_every, total_s).
-n_steps is a multiple of save_every.
+simulation_settings(cfg): derives the number of Euler steps, slow-save interval, and duration required by every enabled
+modality. Returns (n_steps, save_every, total_s); n_steps is rounded up to a whole slow-save interval.
 """
 def simulation_settings(cfg):
-    sim = cfg["simulator"]
-    save_every = int(round(sim["save_dt_s"] * 1000 / sim["dt_ms"]))
+    sim, fm, eeg = cfg["simulator"], cfg["fmri"], cfg["eeg"]
+    if sim["dt_ms"] <= 0 or sim["save_dt_s"] <= 0:
+        raise ValueError("simulator.dt_ms and simulator.save_dt_s must be positive")
+    save_steps = sim["save_dt_s"] * 1000 / sim["dt_ms"]
+    save_every = int(round(save_steps))
+    if save_every < 1 or abs(save_steps - save_every) > 1e-9:
+        raise ValueError("simulator.save_dt_s must be a whole number of simulator steps")
+    if not fmri_enabled(cfg) and not eeg_enabled(cfg):
+        raise ValueError("At least one observation modality (fmri or eeg) must be enabled")
+
+    durations = []
     if fmri_enabled(cfg):
-        fm = cfg["fmri"]
-        total_s = fm["discard_s"] + fm["n_tr"] * fm["tr_s"] + fm["tr_s"]
-    else:
-        assert eeg_enabled(cfg), "switch on at least one of fmri / eeg"
-        total_s = cfg["eeg"]["discard_s"] + cfg["eeg"]["window_s"]
-    n_steps = int(round(total_s * 1000 / sim["dt_ms"]))
-    n_steps -= n_steps % save_every
+        durations.append(fm["discard_s"] + (fm["n_tr"] + 1) * fm["tr_s"])
+        tr_steps = fm["tr_s"] / sim["save_dt_s"]
+        if abs(tr_steps - round(tr_steps)) > 1e-8:
+            raise ValueError("fmri.tr_s must be a whole number of simulator.save_dt_s intervals")
+    if eeg_enabled(cfg):
+        if eeg["fs_hz"] <= 0:
+            raise ValueError("eeg.fs_hz must be positive")
+        eeg_every = int(round(1000 / eeg["fs_hz"] / sim["dt_ms"]))
+        if eeg_every < 1 or abs(eeg_every * sim["dt_ms"] * eeg["fs_hz"] / 1000 - 1) > 1e-9:
+            raise ValueError("eeg.fs_hz must correspond to a whole number of simulator steps")
+        samples = eeg["window_s"] * eeg["fs_hz"]
+        if abs(samples - round(samples)) > 1e-8:
+            raise ValueError("eeg.window_s * eeg.fs_hz must be a whole number of samples")
+        eeg_start = fm["discard_s"] if fmri_enabled(cfg) else eeg["discard_s"]
+        start_step = int(round(eeg_start * 1000 / sim["dt_ms"]))
+        if start_step % eeg_every:
+            raise ValueError("the EEG recording start time must align with the configured EEG sampling interval")
+        durations.append(eeg_start + eeg["window_s"])
+
+    total_s = max(durations)
+    n_steps_exact = total_s * 1000 / sim["dt_ms"]
+    n_steps = int(round(n_steps_exact))
+    if abs(n_steps_exact - n_steps) > 1e-8:
+        n_steps = int(np.ceil(n_steps_exact))
+    n_steps = ((n_steps + save_every - 1) // save_every) * save_every
     return n_steps, save_every, total_s
 
 
 """
-eeg_settings(cfg): derives the fast EEG recording window from the config section `eeg`.
-The window starts after the warm-up (fmri.discard_s if fMRI is on, otherwise eeg.discard_s) and lasts eeg.window_s seconds,
-sampled at eeg.fs_hz. Returns (fast_every, fast_start, fast_steps) in Euler steps, or (0, 0, 0) if EEG is switched off.
-eeg.fs_hz must divide 1000 / simulator.dt_ms exactly (with dt 2 ms: 250 Hz or 125 Hz).
+eeg_recording_settings(cfg): returns the EEG sample interval, start step, and sample count, or None when EEG is disabled.
+The window starts after the fMRI warm-up when fMRI is enabled; otherwise it starts after eeg.discard_s.
+"""
+def eeg_recording_settings(cfg):
+    if not eeg_enabled(cfg):
+        return None
+    simulation_settings(cfg)
+    sim, fm, eeg = cfg["simulator"], cfg["fmri"], cfg["eeg"]
+    every = int(round(1000 / eeg["fs_hz"] / sim["dt_ms"]))
+    start_s = fm["discard_s"] if fmri_enabled(cfg) else eeg["discard_s"]
+    start_step = int(round(start_s * 1000 / sim["dt_ms"]))
+    n_samples = int(round(eeg["window_s"] * eeg["fs_hz"]))
+    return every, start_step, n_samples
+
+
+"""
+eeg_settings(cfg): returns (fast_every, fast_start, fast_steps) in Euler steps for averaged EEG capture,
+or (0, 0, 0) when EEG is disabled.
 """
 def eeg_settings(cfg):
-    if not eeg_enabled(cfg):
+    recording = eeg_recording_settings(cfg)
+    if recording is None:
         return 0, 0, 0
-    e = cfg["eeg"]
-    dt_ms = cfg["simulator"]["dt_ms"]
-    fast_every = int(round(1000.0 / e["fs_hz"] / dt_ms))
-    assert abs(fast_every * dt_ms - 1000.0 / e["fs_hz"]) < 1e-6, "eeg.fs_hz must give a whole number of Euler steps"
-    start_s = cfg["fmri"]["discard_s"] if fmri_enabled(cfg) else e["discard_s"]
-    fast_start = int(round(start_s * 1000 / dt_ms))
-    fast_steps = int(round(e["window_s"] * 1000 / dt_ms))
-    fast_steps -= fast_steps % fast_every
-    n_steps, _, _ = simulation_settings(cfg)
-    fast_steps = min(fast_steps, n_steps - fast_start - (n_steps - fast_start) % fast_every)
-    return fast_every, fast_start, fast_steps
+    every, start, samples = recording
+    return every, start, every * samples

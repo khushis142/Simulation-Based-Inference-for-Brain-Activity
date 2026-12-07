@@ -66,11 +66,21 @@ class FeaturePreprocessor:
         self.eeg_scaler = None
 
     def fit(self, feats):
+        unknown = set(self.modalities) - {"fmri", "eeg"}
+        if unknown:
+            raise ValueError(f"unknown modalities {sorted(unknown)} (use 'fmri' and/or 'eeg')")
         if "fmri" in self.modalities:
+            missing = {"fc_up", "scalars"} - feats.keys()
+            if missing:
+                raise ValueError(f"fMRI features missing from dataset: {sorted(missing)}")
             self.pca = PCA(n_components=self.n_pca, random_state=0).fit(feats["fc_up"])
             self.scaler = StandardScaler().fit(np.hstack([self.pca.transform(feats["fc_up"]), feats["scalars"]]))
         if "eeg" in self.modalities:
-            if self.eeg_fc_pca and "eeg_fc" in feats:
+            if "eeg_bp" not in feats:
+                raise ValueError("EEG band-power features are missing from the dataset")
+            if self.eeg_fc_pca:
+                if "eeg_fc" not in feats:
+                    raise ValueError("features.eeg_fc_pca > 0 requires EEG FC in the dataset; set eeg.fc: true and regenerate")
                 self.eeg_pca = PCA(n_components=self.eeg_fc_pca, random_state=0).fit(feats["eeg_fc"])
             self.eeg_scaler = StandardScaler().fit(self._eeg_raw(feats))
         return self

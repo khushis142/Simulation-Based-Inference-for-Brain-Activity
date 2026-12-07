@@ -19,8 +19,15 @@ get_modalities(cfg, override): which data types to use, e.g. ["fmri", "eeg"]. A 
 """
 def get_modalities(cfg, override=None):
     if override:
-        return [m.strip() for m in override.split(",") if m.strip()]
-    return list(cfg["features"].get("modalities", ["fmri"]))
+        modalities = [m.strip() for m in override.split(",") if m.strip()]
+    else:
+        modalities = list(cfg["features"].get("modalities", ["fmri"]))
+    if not modalities or len(set(modalities)) != len(modalities):
+        raise ValueError("choose one or more distinct modalities: fmri, eeg")
+    unknown = set(modalities) - {"fmri", "eeg"}
+    if unknown:
+        raise ValueError(f"unknown modalities {sorted(unknown)} (use 'fmri' and/or 'eeg')")
+    return modalities
 
 
 """
@@ -35,6 +42,8 @@ low / high (prior ranges [k]), preprocessor, modalities, n_total, n_valid.
 """
 def prepare_data(cfg, modalities=None, n_train=None):
     mods = list(modalities) if modalities else get_modalities(cfg)
+    if not mods or len(set(mods)) != len(mods) or set(mods) - {"fmri", "eeg"}:
+        raise ValueError("modalities must contain distinct values from 'fmri' and 'eeg'")
     ds = load_dataset(cfg["paths"]["dataset"])
     if "eeg" in mods and "eeg_bp" not in ds:
         raise SystemExit("The dataset has no EEG features. Set eeg.enabled: true and run scripts/03_make_dataset.py again.")
@@ -47,7 +56,10 @@ def prepare_data(cfg, modalities=None, n_train=None):
     theta = ds["theta"][keep][:, cols]
     split = make_split(n_valid, cfg["seed"], tuple(cfg["dataset"]["split"]))
     if n_train is not None:
-        split["train"] = split["train"][:int(n_train)]
+        n_train = int(n_train)
+        if n_train < 1 or n_train > len(split["train"]):
+            raise ValueError(f"n_train must be between 1 and {len(split['train'])}")
+        split["train"] = split["train"][:n_train]
     pre = FeaturePreprocessor(cfg["features"]["n_pca"], mods, cfg["features"].get("eeg_fc_pca", 0)).fit({k: v[split["train"]] for k, v in feats.items()})
     data = {"X": {}, "theta": {}, "u": {}, "preprocessor": pre, "modalities": mods, "names": names, "low": low, "high": high,
             "n_total": n_total, "n_valid": n_valid}

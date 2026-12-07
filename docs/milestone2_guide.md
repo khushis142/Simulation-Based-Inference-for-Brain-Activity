@@ -1,11 +1,14 @@
 # Milestone 2 (Prototype, Wed 9.12.2026): guide, results, slides, team split
 
-Written 7.12.2026. All numbers below come from real runs of the scripts in this repository (Windows, Python 3.10,
-PyTorch 2.14 CPU, 16 threads). Your numbers can differ slightly on another machine, but the conclusions should not.
+Written 7.12.2026. Historical result numbers below come from real runs of the earlier EEG-only milestone-2 config (Windows,
+Python 3.10, PyTorch 2.14 CPU, 16 threads). The current joint simulator check was run, but joint dataset training and
+calibration are pending; do not apply the historical conclusions to the joint configuration.
 
-**Plan decided on 7.12:** Milestone 2 = **whole-brain model observed by EEG only**, and we infer **three parameters
-theta = (G, P, sigma) together**. fMRI (Balloon-Windkessel) is already in the code but switched off (`fmri.enabled: false`);
-it comes back in milestone 3 (fMRI vs EEG vs both).
+**Current branch:** preserves milestone 1's joint fMRI + EEG pipeline and adds the milestone-2 three-parameter NRE workflow,
+baselines, budget experiment, and run-all script. The default config now enables both modalities and uses 2,000 simulations.
+The numerical results in Sections 3.2-3.8 below were measured earlier with the EEG-only milestone-2 config; they are useful
+historical results, but are **not** results for the current joint configuration. Re-run the workflow before presenting joint
+fMRI + EEG performance.
 
 ## 0. What the milestone asks for, and where it is
 
@@ -16,8 +19,9 @@ should solve the problem; baseline, sample of hyperparameters, first test.*
 |---|---|---|
 | Algorithm (NRE) + derivation | `README.md` Section 2, `src/nre/` | toy check: posterior equals the exact answer (script 01, all PASS) |
 | Running example of the milestone-1 architecture | `scripts/01b_minimal_single_node.py` | one node, P, 50k sims, Conv1D+LSTM: RMSE 0.084, calibrated |
-| Running example on the real problem (whole brain, EEG, 3 parameters) | scripts 02-04 | G, P, sigma recovered, CRPSS 0.71 / 0.77 / 0.77, all 14 checks PASS |
-| Baselines | scripts 06 (sbi NPE), 06b (rejection ABC), 07 (table) | NRE as accurate as NPE (within 2%), better calibrated; both far better than ABC |
+| Running example on the real problem (whole brain, EEG, 3 parameters) | scripts 02-04 | historical EEG-only run: CRPSS 0.71 / 0.77 / 0.77, all 14 checks PASS |
+| Joint-modality workflow | scripts 02-04, `configs/prototype.yaml` | fMRI + EEG are enabled; the configured 2,000-simulation joint run is pending |
+| Baselines | scripts 06 (sbi NPE), 06b (rejection ABC), 07 (table) | implemented and run on the historical EEG-only dataset; joint benchmark pending |
 | Sample of hyperparameters | script 05 (8 random settings, validation only); encoder comparison in 01b | table 3.6 |
 | First test | scripts 04, 07, 08 | calibration, parameter trade-offs (G-P), simulation budget |
 
@@ -26,14 +30,14 @@ should solve the problem; baseline, sample of hyperparameters, first test.*
 Milestone 1 (11.11) presented: one Wilson-Cowan node, unknown P ~ U(0, 4), 2 s of 4-sensor EEG at 200 Hz,
 50,000 simulations, NRE with a Conv1D+LSTM EEG encoder and Fourier features for P. The slide showed two posteriors.
 
-Milestone 2 does three things:
-1. **Implements and tests that exact design** (script 01b) with numbers: recovery, calibration, CRPSS, and a comparison
-   with a simpler summary-feature encoder.
-2. **Scales up to the real problem**: a whole-brain model (68 regions coupled by a connectome) observed by **EEG**
-   (lead field, 62 channels, 20 s at 250 Hz, 10% sensor noise). Features: log relative band power (5 bands x 62 channels = 310).
-3. **Infers three parameters together**: global coupling **G ~ U(0, 1)**, external input **P ~ U(0.5, 2)** and noise
-   **sigma ~ U(0.2, 0.8)** (prior ranges chosen with a prior predictive check: 0% silent or saturated brains). The posterior is
-   computed on a 40 x 40 x 40 grid. This shows which parameters EEG can tell apart (**identifiability**).
+This branch advances the milestone-1 pipeline in three ways:
+1. **Retains both observations from the same simulation**: fMRI via Balloon-Windkessel and EEG via a lead field.
+   The current config selects both; the initial joint dataset uses 2,000 simulations because fMRI makes generation slower.
+2. **Adds the larger inference/evaluation workflow**: infer **G, P, sigma** together with NRE; compare against sbi NPE and
+   rejection ABC; and run simulation-budget and modality experiments. fMRI-only, EEG-only, and joint modes use the same
+   saved simulations.
+3. **Keeps the EEG-only milestone-2 experiment as a historical benchmark**: it used 20,000 simulations, a 62-channel,
+   20-second EEG window, and a 40 x 40 x 40 posterior grid. Its metrics below do not describe the current joint config.
 
 ## 2. How to run it (exact commands)
 
@@ -49,25 +53,28 @@ Results go to the folder in `paths.results` of `configs/prototype.yaml` (now `re
 Another config file: `set SBI_CONFIG=configs/my.yaml` (PowerShell: `$env:SBI_CONFIG="configs/my.yaml"`) before running.
 (WSL/conda users: `python` instead of `py -3.10`, see README Section 6.)
 
-Step by step, with the time it took and what to check:
+Step by step. Times for the old EEG-only runs are historical; joint dataset and training times have not yet been measured.
 
 | Script | Time | What to check |
 |---|---|---|
 | `00_check_setup.py` | 5 s | ends with `SETUP OK` (sbi may say "optional") |
 | `01_toy_nre.py` | 15 s | all 6 checks `PASS` |
 | `01b_minimal_single_node.py` | 7 min | test loss < 1.386, coverage near 0.5 / 0.9, table `encoder_comparison.md` |
-| `02_check_simulator.py` | 10 s | `simulator_check_eeg_G/P/sigma.png`; every parameter changes the band powers, each in a different pattern |
-| `03_make_dataset.py` | 19 min | 20,000 simulations; `Failed/unusable simulations: 0.0%`; `prior_predictive_eeg.png` |
-| `04_train_nre.py` | 2 min | 14 checks `PASS`; corner plots; trade-off numbers |
-| `05_hyperparameter_sample.py` | 12 min | `hparam_sample.csv` (best setting is already in the config) |
+| `02_check_simulator.py` | 16.5 s in this environment | 18 valid simulations; both fMRI and EEG features/plots generated |
+| `03_make_dataset.py` | not run for joint config; rough estimate 31 min | current config: 2,000 joint simulations; check both feature sets and failure rate |
+| `04_train_nre.py` | not run for joint config | inspect per-parameter calibration and posterior plots |
+| `05_hyperparameter_sample.py` | 12 min (historical EEG-only run) | `hparam_sample.csv`; retune for joint data |
 | `06_baseline_sbi_npe.py` | 9 min | metrics printed, leakage about 11% |
 | `06b_baseline_abc.py` | 1 min | metrics printed |
 | `07_compare_results.py` | 2 s | `summary_table.md`, `comparison.png` |
-| `08_modality_and_budget.py` | 2 min | `experiments/budget_table.md`, `budget.png` (modality part is skipped without fMRI) |
+| `08_modality_and_budget.py` | 2 min (historical budget run) | current joint dataset supports budget and fMRI / EEG / joint comparisons |
 
 If `03` stops (closed terminal, crash), just start it again: it continues where it stopped.
 
 ## 3. Results
+
+**Historical-results note:** Sections 3.2-3.8 describe the earlier EEG-only milestone-2 configuration and its saved run.
+They must not be presented as measurements from the current joint fMRI + EEG config.
 
 ### 3.1 Toy problem (script 01): the method is correct
 theta ~ N(0,1), x = theta + noise (std 0.5). At x = 1: learned posterior mean 0.803 / std 0.453, exact 0.800 / 0.447.
@@ -96,7 +103,7 @@ channel-averaged log relative band power with the swept parameter:
 G and P both move power from fast to slow bands (similar patterns, so expect a trade-off between them); sigma is the only one
 that raises gamma. Dataset (script 03): 20,000 simulations in 19 minutes, 0% failed, no NaN.
 
-### 3.4 Whole brain, EEG, (G, P, sigma) (scripts 04, 06, 06b, 07): 18,000 train+val, test set 2,000
+### 3.4 Historical EEG-only run: whole brain, (G, P, sigma) (scripts 04, 06, 06b, 07): 18,000 train+val, test set 2,000
 
 | Metric (test set, average over G, P, sigma) | Own NRE | sbi NPE | Rejection ABC |
 |---|---|---|---|
@@ -132,7 +139,7 @@ the other regions (G x connectome x activity) and P add up. The corner plots (`n
 Both are still recovered (CRPSS 0.71 and 0.77) because the trade-off is not perfect. With fMRI (functional connectivity
 follows the connectome only through G) we expect it to shrink: this is a concrete question for milestone 3.
 
-### 3.6 Simulation budget (script 08, EEG, 500 test recordings)
+### 3.6 Historical simulation budget (script 08, EEG-only, 500 test recordings)
 
 | training simulations | 1000 | 2000 | 4000 | 8000 | 16000 |
 |---|---|---|---|---|---|
@@ -148,7 +155,7 @@ Fairness detail: early stopping counts epochs, and small training sets have few 
 patience the 4000 run stopped too early (G CRPSS 0.27 instead of 0.64), so script 08 scales patience and max_epochs with
 16000 / n_train.
 
-### 3.7 Hyperparameter sample (script 05, scored on validation only, never on test)
+### 3.7 Historical hyperparameter sample (script 05, EEG-only, validation only)
 8 random settings of lr {3e-4, 1e-3, 3e-3}, weight decay {0, 1e-4, 1e-3}, batch {64, 128, 256}, hidden sizes {64, 128, 256}.
 Validation loss 0.122-0.150, validation RMSE/prior std 0.270-0.289, CRPSS 0.741-0.756: the method is **not** very
 sensitive to these choices. Best (now in `configs/prototype.yaml`): lr 3e-4, weight decay 0, batch 256, x_hidden 64,
@@ -170,21 +177,22 @@ overconfident (cov90 0.77). This is the first sign that the two data types add u
 
 | # | Slide | Content | Figure |
 |---|---|---|---|
-| 1 | Recap | problem + pipeline (theta -> Wilson-Cowan -> EEG -> ratio estimator -> posterior); what is new since M1 | redraw Tim's diagram |
+| 1 | Recap | problem + pipeline (theta -> Wilson-Cowan -> fMRI + EEG -> ratio estimator -> posterior); what is new since M1 | redraw Tim's diagram |
 | 2 | Algorithm | pairs (label 1 / 0), BCE, optimal classifier gives log r, posterior = prior x exp(logit), balancing check; 3D grid posterior | `toy/toy_check.png` |
 | 3 | M1 architecture, running | one node, P; Conv1D+LSTM vs features table (3.2); AdamW bug | `minimal_single_node/cnn/example_posteriors.png`, `.../cnn/calibration.png` |
-| 4 | Scaling up: whole brain + EEG, 3 parameters | 68 regions, connectome (placeholder), lead field 62 ch, band power; priors; fingerprints table 3.3 | `simulator_check_eeg_G.png`, `prior_predictive_eeg.png` |
+| 4 | Scaling up: whole brain + joint modalities | 68 regions, placeholder connectome/lead field, fMRI + EEG features; show EEG-only fingerprints as historical until joint results are ready | `simulator_check.png`, `simulator_check_eeg_G.png` |
 | 5 | Results + identifiability | recovery, calibration, corner plot, G-P trade-off table 3.5 | `nre/recovery.png`, `nre/calibration.png`, `nre/corner_test0.png` |
 | 6 | Baselines | table 3.4 | `comparison.png` |
 | 7 | Hyperparameters + budget | 3.7 + 3.6 | `experiments/budget.png` |
-| 8 | Limitations + next steps | section 6 + milestone-3 plan (fMRI back, real connectome/lead field) | |
+| 8 | Limitations + next steps | section 6 + joint rerun, real connectome/lead field, real-data validation | |
 
 All figures are in `results/milestone2/`.
 
 ## 5. Team split (3 people, until Wednesday)
 
-Everyone first: pull, run `py -3.10 scripts/run_milestone2.py --skip 01b` (about 50 min, mostly script 03), check that you
-get the same numbers. The data file is not in git; each person builds it once (or copy `data/wc_eeg_3param.h5`, 25 MB).
+For this merged branch, run `py -3.10 scripts/run_milestone2.py --skip 01b` after confirming the joint config. Expect to
+generate a new dataset at `data/wc_fmri_eeg_3param.h5`; it is not in git. The old 50-minute estimate and 25 MB
+`wc_eeg_3param.h5` dataset refer to the earlier configuration and should not be used to predict joint runtime or results.
 
 | | Person A: simulator and data | Person B: NRE (main method) | Person C: baselines and evaluation |
 |---|---|---|---|
@@ -198,7 +206,7 @@ Rule: do not edit someone else's files without telling them; change numbers only
 
 - **Connectome and lead field are synthetic placeholders** (roadmap Step 3: atlas, real connectome, MNE lead field with the
   62-channel LEMON layout). The identifiability results can change with the real ones.
-- **EEG only** for now; fMRI is implemented but switched off until milestone 3.
+- **Joint results are pending** for the current config. Historical EEG-only metrics do not establish joint-modality performance.
 - **One training seed**; differences of a few percent between NRE and NPE are inside seed-to-seed noise until checked with 3-5 seeds.
 - **Slight overconfidence** for P and sigma (90% coverage 0.88-0.89 instead of 0.90). Remedies: an ensemble of 3-5 networks.
 - **Grid posterior** (40 per dimension = 64,000 points): fine for 3 parameters, too expensive for many more
@@ -218,7 +226,8 @@ Rule: do not edit someone else's files without telling them; change numbers only
 ## 8. After the milestone (towards milestone 3, 20.01)
 
 1. Step 3 decisions with Tim; real connectome and lead field; re-run 02 and 03.
-2. Switch fMRI back on (`fmri.enabled: true`, `features.modalities: [fmri, eeg]`): fMRI vs EEG vs both for (G, P, sigma),
-   does fMRI break the G-P trade-off? (script 08 part b runs automatically when the dataset has fMRI.)
+2. Run the current joint config (`fmri.enabled: true`, `eeg.enabled: true`, `features.modalities: [fmri, eeg]`), then compare
+   fMRI vs EEG vs both for (G, P, sigma) on the same saved dataset. Does fMRI break the G-P trade-off? (script 08 part b
+   runs when the dataset contains fMRI features.)
 3. Several seeds / ensembles; posterior predictive check; LF-BSR-style CRPSS.
 4. Stage B on the whole brain: Conv1D encoders on raw EEG (the 01b encoder is ready in `src/nre/model.py`); dataset script must save raw EEG.

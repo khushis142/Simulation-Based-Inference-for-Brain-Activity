@@ -2,9 +2,9 @@
 SCRIPT 08 - experiments with our own NRE (milestone 2 "first test").
 Run:  python scripts/08_modality_and_budget.py                 (budget; and modality if the dataset has fMRI)
       python scripts/08_modality_and_budget.py --only budget   or  --only modality
-(a) BUDGET: train on the first 1000 / 2000 / ... training simulations (validation and test sets unchanged). Shows how much
+(a) BUDGET: train on the configured 400 / 800 / 1200 training simulations (validation and test sets unchanged). Shows how much
     simulation data the method needs for every parameter (error should fall with more data).
-(b) MODALITY (milestone 3, needs fmri.enabled and a dataset with fMRI): same simulations, data = fMRI / EEG / both.
+(b) MODALITY: same simulations, data = fMRI / EEG / both. The dataset must contain both modalities.
 Hyperparameters are fixed in advance (config nre:), so the test set is only used for reporting, not for choosing.
 FAIR BUDGETS: early stopping counts EPOCHS, and a small training set has few gradient steps per epoch, so with the same
 patience it stops long before it has learned what the data contain (found 7.12: 4000 sims gave G CRPSS 0.27 with patience 15
@@ -103,7 +103,7 @@ if __name__ == "__main__":
 
     if args.only in (None, "modality"):
         if "fc_up" not in load_dataset(cfg["paths"]["dataset"]):
-            print("\n(b) Modality comparison skipped: the dataset has no fMRI (fmri.enabled: false). Planned for milestone 3.")
+            print("\n(b) Modality comparison skipped: the dataset has no fMRI. Enable fMRI and regenerate the dataset.")
         else:
             print("\n=== (b) Modality comparison: fMRI only / EEG only / both ===")
             rows = []

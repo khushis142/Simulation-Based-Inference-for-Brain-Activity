@@ -1,8 +1,8 @@
 """
 SCRIPT 04 - train and test our own neural ratio estimator (roadmap Steps 8-9).
 Run:  python scripts/04_train_nre.py                    (parameters from prior.infer, data from features.modalities)
-      python scripts/04_train_nre.py --modalities eeg   (data type override; "fmri" / "fmri,eeg" need fmri.enabled)
-TRAINING (once, simulations only): input = pair (theta = (G, P, sigma), EEG features), output = one logit,
+      python scripts/04_train_nre.py --modalities eeg   (data type override; "fmri" / "fmri,eeg" need enabled modalities)
+TRAINING (once, simulations only): input = pair (theta = (G, P, sigma), configured modality features), output = one logit,
 loss = BCE on true vs shuffled pairs.
 AFTER TRAINING: posterior(theta | x) is proportional to prior(theta) * exp(logit(theta, x)), evaluated on a grid
 (40 x 40 x 40 for three parameters). Every parameter is scored separately (its marginal posterior).
